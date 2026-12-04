@@ -1,11 +1,13 @@
 "use client";
 
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Cpu, Gamepad2, Globe, Info, Laptop, LogIn, Pause, Play, Printer, User, Video } from "lucide-react";
 import Image from "next/image";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type * as React from "react";
 import { hero, world, type Stop } from "@/content/site";
 import { Cheese } from "./Cheese";
-import { focalLength, GameWorld } from "./GameWorld";
+import { focalLength, GameWorld, TURN } from "./GameWorld";
+import { chapterAt, CHAPTERS, END, lookAt, positionAt, useStory } from "./useStory";
 
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -25,30 +27,16 @@ const T = {
   load: [0.37, 0.42],
   hop: [0.43, 0.51],
   zoom: [0.52, 0.61],
-  look: 0.64,
 };
 
-/** How many degrees one step of `look` turns the player. */
-const TURN = 65;
-
-/** The camera holds on each stop, then turns to the next one. */
-function lookAt(p: number) {
-  const part = (1 - T.look) / world.stops.length;
-  let from = world.welcome.look;
-  for (let i = 0; i < world.stops.length; i++) {
-    const start = T.look + i * part;
-    const to = world.stops[i].look;
-    if (p < start + part) return mix(from, to, step(p, start, start + part * 0.6));
-    from = to;
-  }
-  return from;
-}
+/** Hotbar icons, in the same order as the chapters. */
+const ICONS = [User, Laptop, LogIn, Globe, Gamepad2, Printer, Cpu, Video];
 
 type Box = { x: number; y: number; w: number; h: number };
 const NONE: Box = { x: 0, y: 0, w: 0, h: 0 };
 
 /** Player height and distance from the bottom, as fractions of the game window. */
-const playerSize = (zoom: number) => ({ height: mix(0.52, 0.36, zoom), bottom: mix(0.03, 0.11, zoom) });
+const playerSize = (zoom: number) => ({ height: mix(0.52, 0.34, zoom), bottom: mix(0.03, 0.14, zoom) });
 
 function Sign({ stop }: { stop: Stop }) {
   return (
@@ -73,38 +61,39 @@ function Skin({ alt = "" }: { alt?: string }) {
  * the character hopping in with the camera, and looking around inside.
  */
 export function LaptopStage() {
-  const section = useRef<HTMLElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const display = useRef<HTMLDivElement>(null);
-  const [p, setP] = useState(0);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [screen, setScreen] = useState<Box>(NONE);
   const [still, setStill] = useState(false);
   const [jumps, setJumps] = useState(0);
+  const [drag, setDrag] = useState(0);
+  const [onScreen, setOnScreen] = useState(true);
+  const dragFrom = useRef<number | null>(null);
+  const { time, playing, toggle, goTo } = useStory(!still);
+  const p = positionAt(time);
+  const chapter = chapterAt(time);
+
+  // Looking around by dragging lasts until the next chapter.
+  useEffect(() => setDrag(0), [chapter]);
 
   useEffect(() => {
     const query = window.matchMedia("(prefers-reduced-motion: reduce)");
-    let frame = 0;
     const measure = () => {
-      frame = 0;
-      const el = section.current;
       const view = stage.current;
-      if (!el || !view) return;
-      const distance = el.offsetHeight - view.offsetHeight;
-      setP(distance > 0 ? clamp(-el.getBoundingClientRect().top / distance) : 0);
-      setSize((s) => (s.w === view.clientWidth && s.h === view.clientHeight ? s : { w: view.clientWidth, h: view.clientHeight }));
+      if (view) setSize({ w: view.clientWidth, h: view.clientHeight });
     };
-    const queue = () => { frame ||= requestAnimationFrame(measure); };
+    const scrolled = () => setOnScreen(window.scrollY < window.innerHeight);
     const preference = () => setStill(query.matches);
     preference();
     measure();
-    window.addEventListener("scroll", queue, { passive: true });
-    window.addEventListener("resize", queue);
+    scrolled();
+    window.addEventListener("resize", measure);
+    window.addEventListener("scroll", scrolled, { passive: true });
     query.addEventListener("change", preference);
     return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener("scroll", queue);
-      window.removeEventListener("resize", queue);
+      window.removeEventListener("resize", measure);
+      window.removeEventListener("scroll", scrolled);
       query.removeEventListener("change", preference);
     };
   }, [still]);
@@ -138,8 +127,9 @@ export function LaptopStage() {
   const load = clamp((p - T.load[0]) / (T.load[1] - T.load[0]));
   const hop = step(p, T.hop[0], T.hop[1]);
   const zoom = step(p, T.zoom[0], T.zoom[1]);
-  const look = lookAt(p);
-  const turning = lookAt(p + 0.004) - look;
+  const look = lookAt(time) + drag / TURN;
+  const turning = lookAt(time + 0.05) - lookAt(time);
+  const started = time > 0.01;
 
   // The game window: grows from the dock into the laptop screen, then to the whole page.
   const dock: Box = { x: screen.x + screen.w / 2, y: screen.y + screen.h * 0.9, w: 0, h: 0 };
@@ -149,8 +139,9 @@ export function LaptopStage() {
 
   // The character: big on the first screen, steps aside for the laptop, then hops into the game.
   const wide = size.w > size.h;
-  const intro = { x: size.w / 2, y: size.h * 0.52, h: Math.min(size.h * 0.72, size.w * 1.45) };
-  const aside = wide ? { x: size.w * 0.13, y: size.h * 0.62, h: size.h * 0.5 } : { x: size.w * 0.24, y: size.h * 0.815, h: size.h * 0.28 };
+  const short = size.h < 500; // phones held sideways
+  const intro = { x: size.w / 2, y: size.h * (short ? 0.42 : 0.52), h: Math.min(size.h * (short ? 0.64 : 0.72), size.w * 1.45) };
+  const aside = wide ? { x: size.w * 0.13, y: size.h * 0.55, h: size.h * 0.5 } : { x: size.w * 0.24, y: size.h * 0.755, h: size.h * 0.26 };
   const settled = playerSize(0);
   const inside = { x: screen.x + screen.w / 2, y: screen.y + screen.h * (1 - settled.bottom - settled.height / 2), h: screen.h * settled.height };
   const body = {
@@ -162,12 +153,11 @@ export function LaptopStage() {
   const focal = focalLength(game.w, game.h);
 
   return (
-    <section ref={section} id="motion-stage" aria-label="My world" className="relative h-[900svh]">
+    <section id="motion-stage" aria-label="My world" className="relative h-svh">
       <h1 className="sr-only">{hero.heading}</h1>
-      <span id="world" className="absolute left-0" style={{ top: `calc((100% - 100svh) * ${T.look})` }} />
-      <div ref={stage} className="sticky top-0 h-svh overflow-hidden" style={{ background: p < T.spin[0] ? "var(--color-sky)" : `color-mix(in srgb, var(--color-jade) ${spin * 100}%, var(--color-sky))` }}>
+      <div ref={stage} className="relative h-full overflow-hidden" style={{ background: `color-mix(in srgb, var(--color-jade) ${spin * 100}%, var(--color-sky))` }}>
         {/* The laptop */}
-        <div aria-hidden className="absolute inset-0 grid place-items-center" style={{ visibility: p <= T.spin[0] || zoom >= 1 ? "hidden" : "visible" }}>
+        <div aria-hidden className="laptop-area absolute inset-0 grid place-items-center" style={{ visibility: p <= T.spin[0] || zoom >= 1 ? "hidden" : "visible" }}>
           <div className="laptop" style={{ transform: `translate(${(1 - spin) * 70}vw, ${(1 - open) * -14}%) scale(${0.4 + spin * 0.6})` }}>
             <div className="cable" style={{ transform: `translateX(${(1 - plug) * 100}vw)`, opacity: p >= T.plug[0] ? 1 : 0 }}>
               <span className={plug >= 1 ? "plug plug-on" : "plug"} />
@@ -197,50 +187,57 @@ export function LaptopStage() {
         </div>
 
         {/* The game */}
-        {boot > 0 && screen.w > 0 && (
-          <div className="game" style={{ left: game.x, top: game.y, width: game.w, height: game.h }}>
-            <GameWorld yaw={look * TURN} width={game.w} height={game.h} />
-            {load < 1 && (
-              <div className="loading">
-                <Cheese className="w-[16%]" />
-                <p>Loading world</p>
-                <div><span style={{ width: `${load * 100}%` }} /></div>
-              </div>
-            )}
-            {arrived && (
-              <div aria-hidden className="player" style={{ height: `${player.height * 100}%`, bottom: `${player.bottom * 100}%`, transform: `translateX(-50%) scaleX(${turning < -0.001 ? -1 : 1}) rotate(${Math.sin(look * 14) * (Math.abs(turning) > 0.001 ? 4 : 0)}deg)` }}>
-                <Skin />
-              </div>
-            )}
-            {zoom >= 1 && (
-              <>
-                <span aria-hidden className="crosshair" />
-                <div aria-hidden className="hotbar">
-                  {Array.from({ length: 9 }, (_, i) => <span key={i} className={i === 0 ? "selected" : undefined}>{i === 0 && <Cheese className="h-full w-full" />}</span>)}
-                </div>
-                {[world.welcome, ...world.stops].map((stop) => {
-                  const angle = (stop.look - look) * TURN;
-                  const seen = Math.abs(angle) < 55;
-                  return (
-                    <div key={stop.title} className="spot" style={{ visibility: seen ? "visible" : "hidden", transform: `translateX(${seen ? Math.tan((angle * Math.PI) / 180) * focal : 0}px)` }}>
-                      <Sign stop={stop} />
-                    </div>
-                  );
-                })}
-              </>
-            )}
-          </div>
-        )}
-
+        <div
+          className="game"
+          style={{ left: game.x, top: game.y, width: game.w, height: game.h, visibility: boot > 0 && screen.w > 0 ? "visible" : "hidden" }}
+          onPointerDown={(e: React.PointerEvent<HTMLDivElement>) => {
+            if (zoom < 1) return;
+            dragFrom.current = e.clientX + drag * 5;
+            e.currentTarget.setPointerCapture(e.pointerId);
+          }}
+          onPointerMove={(e: React.PointerEvent<HTMLDivElement>) => { if (dragFrom.current !== null) setDrag((dragFrom.current - e.clientX) / 5); }}
+          onPointerUp={() => { dragFrom.current = null; }}
+          onPointerCancel={() => { dragFrom.current = null; }}
+        >
+          <GameWorld yaw={look * TURN} width={game.w} height={game.h} active={boot > 0 && onScreen} />
+          {load < 1 && (
+            <div className="loading">
+              <Cheese className="w-[16%]" />
+              <p>Loading world</p>
+              <div><span style={{ width: `${load * 100}%` }} /></div>
+            </div>
+          )}
+          {arrived && (
+            <div aria-hidden className="player" style={{ left: `${mix(50, wide ? 33 : 24, zoom)}%`, height: `${player.height * 100}%`, bottom: `${player.bottom * 100}%`, transform: `translateX(-50%) translateY(${Math.abs(turning) > 0.001 ? -Math.abs(Math.sin(time * 11)) * 3 : 0}%) scaleX(${turning < -0.001 ? -1 : 1}) rotate(${Math.abs(turning) > 0.001 ? Math.sin(time * 11) * 3 : 0}deg)` }}>
+              <span className="shadow" />
+              <Skin />
+            </div>
+          )}
+          {zoom >= 1 && (
+            <>
+              <span aria-hidden className="crosshair" />
+              {[world.welcome, ...world.stops].map((stop) => {
+                const angle = (stop.look - look) * TURN;
+                const seen = Math.abs(angle) < 40;
+                return (
+                  <div key={stop.title} className="spot" style={{ visibility: seen ? "visible" : "hidden", opacity: clamp((40 - Math.abs(angle)) / 15), transform: `translateX(${seen ? Math.tan((angle * Math.PI) / 180) * focal : 0}px)` }}>
+                    <Sign stop={stop} />
+                  </div>
+                );
+              })}
+            </>
+          )}
+        </div>
         {/* The character, until he is inside the game */}
-        {!arrived && size.h > 0 && (
+        {size.h > 0 && (
           <button
             type="button"
-            tabIndex={p < T.spin[0] ? 0 : -1}
+            tabIndex={started ? -1 : 0}
+            aria-hidden={arrived}
             onClick={() => setJumps((n) => n + 1)}
             aria-label="Make the character jump"
             className="character"
-            style={{ left: body.x, top: body.y, height: body.h, transform: `translate(-50%, -50%) rotate(${hop * 360}deg)` }}
+            style={{ visibility: arrived ? "hidden" : "visible", left: body.x, top: body.y, height: body.h, transform: `translate(-50%, -50%) rotate(${hop * 360}deg)` }}
           >
             <span key={jumps} className={jumps ? "jump" : undefined}><Skin alt={hero.skin.alt} /></span>
           </button>
@@ -248,8 +245,33 @@ export function LaptopStage() {
         {/* Shown before the page has measured itself */}
         {size.h === 0 && <div className="character first-paint"><span><Skin alt={hero.skin.alt} /></span></div>}
 
-        {p < T.spin[0] && <ChevronDown aria-label="Scroll down" className="bounce absolute bottom-4 left-1/2 size-9 -translate-x-1/2" />}
-        {p >= T.spin[0] && <a href="#about" className="skip">Skip</a>}
+        {!started && !playing ? (
+          <button type="button" onClick={toggle} aria-label="Play" className="start">
+            <span><Play className="size-5" fill="currentColor" />Play</span>
+            <ChevronDown className="bounce size-6" />
+          </button>
+        ) : (
+          <div className="controls">
+            <p aria-live="polite">{CHAPTERS[chapter].name}</p>
+            <div className="flex items-stretch justify-center gap-1.5">
+              <button type="button" onClick={toggle} aria-label={playing ? "Pause" : "Play"} className="playpause">
+                {playing ? <Pause className="size-4" fill="currentColor" /> : <Play className="size-4" fill="currentColor" />}
+              </button>
+              <div className="hotbar">
+                {CHAPTERS.map((c, i) => {
+                  const Icon = ICONS[i] ?? Globe;
+                  return (
+                    <button key={c.name} type="button" onClick={() => goTo(i)} aria-label={c.name} title={c.name} aria-current={i === chapter ? "step" : undefined}>
+                      <Icon className="size-[55%]" />
+                    </button>
+                  );
+                })}
+                <a href="#about" aria-label="About" title="About"><Info className="size-[55%]" /></a>
+              </div>
+            </div>
+            <div className="progress"><span style={{ width: `${(time / END) * 100}%` }} /></div>
+          </div>
+        )}
       </div>
     </section>
   );

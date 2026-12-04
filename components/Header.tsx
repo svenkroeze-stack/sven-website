@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { projects, site, socials } from "@/content/site";
 import { Cheese } from "./Cheese";
 
-/** Stays out of the way on the first screen and slides in once you scroll. */
+/** Stays out of the way during the story and slides in once you scroll past it. */
 export function Header() {
   const [shown, setShown] = useState(false);
   useEffect(() => {
@@ -22,7 +22,7 @@ export function Header() {
           {site.name}
         </a>
         <nav aria-label="Main" className="flex gap-4 text-sm font-bold sm:gap-6">
-          <a className="link" href="#world">My world</a>
+          <a className="link" href="#motion-stage" onClick={() => window.dispatchEvent(new Event("go-world"))}>My world</a>
           <a className="link" href="#about">About</a>
           {projects.length > 0 && <a className="link" href="#projects">Projects</a>}
           {socials.some((s) => s.href) && <a className="link" href="#contact">Contact</a>}

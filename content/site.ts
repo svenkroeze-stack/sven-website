@@ -25,7 +25,7 @@ export type Stop = {
 
 /** The world inside the laptop, in the order the camera visits it. */
 export const world: { welcome: Stop; stops: Stop[] } = {
-  welcome: { look: 0, title: "You're in.", text: "Keep scrolling to look around." },
+  welcome: { look: 0, title: "You're in.", text: "Drag to look around, or pick a slot below." },
   stops: [
     { look: -1, title: "Gaming", text: "Minecraft, on a MacBook. The FPS is low. I play anyway." },
     { look: 1, title: "3D printing", text: "Designing things and printing them on a Bambu Lab." },
