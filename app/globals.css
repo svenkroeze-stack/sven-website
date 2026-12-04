@@ -1,192 +1,118 @@
 @import "tailwindcss";
 
+/* "Tropical jade sunrise" */
 @theme {
-  --color-ink: #05060a;
-  --color-panel: #0b0e17;
-  --color-line: rgb(160 180 255 / 0.11);
-  --color-snow: #eef1f8;
-  --color-mist: #9aa4bb;
-  --color-volt: #2f6bff;
-  --color-ice: #7db4ff;
+  --color-coral: #fca47c;
+  --color-sky: #23ced9;
+  --color-jade: #097c87;
+  --color-sun: #f9d779;
+  --color-sage: #a1cca6;
+  --color-ink: #0b3238;
+  --color-paper: #fffdf8;
 }
 
-@theme inline {
-  --font-sans: var(--font-inter), "Inter", ui-sans-serif, system-ui, sans-serif;
-}
-
-html {
-  scroll-behavior: smooth;
-  color-scheme: dark;
-}
-
+html { scroll-behavior: smooth; }
 body {
-  background: var(--color-ink);
-  color: var(--color-snow);
-  font-feature-settings: "cv11", "ss01";
-  font-optical-sizing: auto;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-body), "DM Sans", system-ui, sans-serif;
 }
+.font-display { font-family: var(--font-head), "Archivo Black", Impact, sans-serif; letter-spacing: -0.015em; }
+section[id], footer[id] { scroll-margin-top: 3.5rem; }
+:focus-visible { outline: 3px solid var(--color-jade); outline-offset: 3px; }
 
-section[id],
-footer[id] {
-  scroll-margin-top: 5rem;
+.link { text-decoration: underline transparent 3px; text-underline-offset: 6px; }
+.link:hover { text-decoration-color: var(--color-coral); }
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.85rem 1.4rem;
+  background: var(--color-coral);
+  border: 2px solid var(--color-ink);
+  box-shadow: 4px 4px 0 var(--color-ink);
+  font-weight: 700;
 }
+.button:hover { translate: 2px 2px; box-shadow: 2px 2px 0 var(--color-ink); }
 
-::selection {
-  background: var(--color-volt);
-  color: white;
-}
+/* First screen: the skin standing on its slab */
+.hero-figure { position: relative; margin: 0 auto; width: min(100%, 22rem); height: min(56svh, 30rem); }
+.slab { position: absolute; inset: 22% 6% 0; background: var(--color-sky); border: 2px solid var(--color-ink); box-shadow: 8px 8px 0 var(--color-ink); rotate: -3deg; }
+.skin { position: absolute; inset: 7% 0 4%; display: flex; justify-content: center; }
+.skin img { height: 100%; width: auto; filter: drop-shadow(8px 6px 0 rgb(11 50 56 / 0.25)); }
+.skin-jump { animation: jump 0.55s ease-out; }
+@keyframes jump { 35% { translate: 0 -9%; } 70% { translate: 0 1%; } }
+.bubble { position: absolute; top: 0; left: 0; z-index: 2; max-width: 11rem; padding: 0.5rem 0.8rem; background: var(--color-sun); border: 2px solid var(--color-ink); font-weight: 700; font-size: 0.9rem; pointer-events: none; }
 
-:focus-visible {
-  outline: 2px solid var(--color-ice);
-  outline-offset: 3px;
-}
+/* Laptop, drawn with CSS 3D */
+.laptop { position: relative; width: min(74vw, 34rem, 82svh); aspect-ratio: 16 / 10; perspective: 1600px; container-type: inline-size; }
+.laptop-body { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; }
+.laptop-lid { position: absolute; inset: 0; transform-origin: bottom; transform-style: preserve-3d; }
+.laptop-face { position: absolute; inset: 0; border-radius: 3cqw 3cqw 1cqw 1cqw; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.laptop-screen { border: 2cqw solid #10262a; background: #10262a; overflow: hidden; }
+.laptop-back { display: grid; place-items: center; transform: rotateY(180deg) translateZ(1px); background: #d5dedc; border: 2px solid var(--color-ink); }
+.laptop-base { position: absolute; top: 100%; left: 0; width: 100%; height: 64cqw; transform-origin: top; transform: rotateX(90deg); background: #c3cfcd; border: 2px solid var(--color-ink); border-radius: 1cqw 1cqw 3cqw 3cqw; }
+.laptop-keys { display: grid; grid-template-columns: repeat(14, 1fr); gap: 0.8cqw; margin: 4cqw 6cqw 0; height: 30cqw; }
+.laptop-keys span { background: #17343a; border-radius: 0.7cqw; }
+.laptop-pad { width: 34cqw; height: 22cqw; margin: 3cqw auto 0; border: 2px solid #7d9294; border-radius: 1.5cqw; }
+.desktop { position: relative; width: 100%; height: 100%; background: linear-gradient(var(--color-coral) 0 55%, var(--color-sun) 55% 70%, var(--color-sage) 70%); }
+.dock { position: absolute; bottom: 4%; left: 50%; display: flex; gap: 1.6cqw; translate: -50% 0; padding: 1.2cqw; background: rgb(255 253 248 / 0.85); border-radius: 2cqw; }
+.dock i, .dock .app { display: block; width: 8cqw; height: 8cqw; border-radius: 1.8cqw; }
+.dock i:nth-child(odd) { background: var(--color-jade); }
+.dock i:nth-child(even) { background: var(--color-sky); }
 
-.display {
-  font-variation-settings: "opsz" 32;
-  letter-spacing: -0.035em;
-  line-height: 1.08;
-  text-wrap: balance;
-}
+/* Power cable that plugs into the side */
+.cable { position: absolute; left: 100%; top: calc(100% + 5cqw); display: flex; align-items: center; }
+.plug { position: relative; z-index: 1; width: 7cqw; height: 4cqw; background: var(--color-paper); border: 2px solid var(--color-ink); border-radius: 1cqw; }
+.plug::after { content: ""; position: absolute; left: 35%; top: 30%; width: 1.4cqw; height: 1.4cqw; border-radius: 50%; background: #7d9294; }
+.plug-on::after { background: var(--color-sun); box-shadow: 0 0 0 0.8cqw rgb(249 215 121 / 0.45); }
+.wire { width: 100vw; height: 1.4cqw; background: var(--color-paper); }
 
-/* Entrance animations are pure CSS so the hero never waits for JavaScript. */
-.rise {
-  animation: rise 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) both;
-}
+.jumper { position: absolute; left: 50%; top: 47%; height: 46svh; pointer-events: none; }
+.jumper img, .player img { height: 100%; width: auto; max-width: none; }
 
-@keyframes rise {
-  from { opacity: 0; transform: translateY(22px); filter: blur(8px); }
-  to { opacity: 1; transform: none; filter: none; }
-}
+/* Inside the app */
+.world { position: absolute; inset: 0; overflow: hidden; background: var(--color-sky); transform-origin: 50% 62%; --block: clamp(26px, 5vw, 54px); }
+.sun { position: absolute; top: 8%; right: 14%; width: calc(var(--block) * 2); height: calc(var(--block) * 2); background: var(--color-sun); }
+.hills { position: absolute; left: 50%; display: flex; align-items: flex-end; }
+.hills span { width: calc(var(--block) + 1px); margin-right: -1px; flex: none; }
+.hills-far { bottom: 20%; }
+.hills-far span { background: var(--color-sage); box-shadow: inset 0 6px 0 rgb(255 255 255 / 0.25); }
+.hills-near { bottom: 16%; }
+.hills-near span { background: var(--color-jade); box-shadow: inset 0 8px 0 var(--color-sage); }
+.ground { position: absolute; inset: auto 0 0; height: 17%; background: var(--color-ink); border-top: 14px solid var(--color-jade); }
+.spot { position: absolute; inset: 0; display: flex; justify-content: center; align-items: flex-start; padding: 7svh 1.25rem 0; pointer-events: none; }
+.sign { width: min(100%, 24rem); padding: 1.25rem 1.4rem; background: var(--color-paper); border: 3px solid var(--color-ink); box-shadow: 8px 8px 0 var(--color-ink); }
+.player { position: absolute; bottom: 8%; left: 50%; height: 34%; }
+.skip { position: absolute; right: 1rem; bottom: 1rem; z-index: 5; padding: 0.4rem 0.9rem; background: var(--color-paper); border: 2px solid var(--color-ink); font-size: 0.85rem; font-weight: 700; }
 
-/* Card that catches a soft light under the pointer. */
-.spotlight {
-  position: relative;
-  isolation: isolate;
-}
+/* Cheese holes bitten out of the About block */
+.holes { background-image: radial-gradient(circle at 92% 18%, var(--color-coral) 0 3.5rem, transparent calc(3.5rem + 1px)), radial-gradient(circle at 8% 88%, var(--color-coral) 0 2.2rem, transparent calc(2.2rem + 1px)), radial-gradient(circle at 70% 4%, var(--color-coral) 0 1rem, transparent calc(1rem + 1px)); }
 
-.spotlight::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 0.35s;
-  background: radial-gradient(22rem circle at var(--mx, 50%) var(--my, 0%), rgb(80 140 255 / 0.16), transparent 60%);
-}
-
-.spotlight:hover::after {
-  opacity: 1;
-}
-
-dialog::backdrop {
-  background: rgb(2 3 6 / 0.75);
-  backdrop-filter: blur(8px);
-}
-
-body:has(dialog[open]) {
-  overflow: hidden;
+/* Phones held sideways */
+@media (orientation: landscape) and (max-height: 500px) {
+  #top { grid-template-columns: 1.4fr 1fr; padding-block: 0.75rem; }
+  #top > div:first-child { order: 1; text-align: left; }
+  #top h1 { font-size: 2.5rem; }
+  .hero-figure { order: 2; height: 74svh; }
+  .spot { padding-top: 3svh; }
+  .sign { width: min(100%, 20rem); padding: 0.75rem 1rem; box-shadow: 5px 5px 0 var(--color-ink); }
+  .sign h3 { font-size: 1.25rem; }
+  .sign p { font-size: 0.9rem; margin-top: 0.25rem; }
+  .player { height: 36%; bottom: 4%; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  .fan-on, .blink { animation: none !important; }
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    animation-delay: 0ms !important;
-    transition-duration: 0.01ms !important;
-  }
+  .skin-jump { animation: none; }
 }
 
-/* Laptop (drawn with CSS 3D) */
-.laptop {
-  width: min(82vw, 36rem, 96svh);
-  aspect-ratio: 16 / 10;
-  perspective: 1600px;
-  container-type: inline-size;
+/* Small, short phones: keep the heading on the first screen */
+@media (orientation: portrait) and (max-height: 640px) {
+  .hero-figure { height: 40svh; }
+  #top { gap: 0.75rem; padding-block: 0.75rem; }
+  #top h1 { font-size: 2.25rem; }
+  #top p { margin-top: 0.5rem; }
+  #top .button { margin-top: 0.75rem; }
 }
-
-.laptop-body {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  transform-style: preserve-3d;
-  transform: rotateX(-16deg);
-}
-
-.laptop-lid {
-  position: absolute;
-  inset: 0;
-  transform-origin: bottom;
-  transform-style: preserve-3d;
-}
-
-.laptop-face {
-  position: absolute;
-  inset: 0;
-  border-radius: 3cqw 3cqw 1cqw 1cqw;
-  backface-visibility: hidden;
-}
-
-.laptop-screen {
-  border: 1.6cqw solid #05060a;
-  outline: 1px solid #3a4666;
-  background: radial-gradient(80% 90% at 50% 0%, #17306f, #080c18 75%);
-}
-
-.laptop-back {
-  display: grid;
-  place-items: center;
-  transform: rotateY(180deg) translateZ(1px);
-  background: linear-gradient(160deg, #2a3350, #131928);
-  border: 1px solid #46537a;
-}
-
-.laptop-base {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  width: 100%;
-  height: 64cqw;
-  transform-origin: top;
-  transform: rotateX(90deg);
-  border-radius: 1cqw 1cqw 3cqw 3cqw;
-  background: linear-gradient(#171e30, #262f49);
-  border: 1px solid #46537a;
-}
-
-.laptop-keys {
-  display: grid;
-  grid-template-columns: repeat(14, 1fr);
-  gap: 0.8cqw;
-  margin: 4cqw 6cqw 0;
-  height: 30cqw;
-}
-
-.laptop-keys span {
-  border-radius: 0.7cqw;
-  background: #080b13;
-  box-shadow: 0 0 0.8cqw rgb(47 107 255 / 0.35);
-}
-
-.laptop-pad {
-  width: 34cqw;
-  height: 22cqw;
-  margin: 3cqw auto 0;
-  border-radius: 1.5cqw;
-  border: 1px solid #4a577e;
-}
-
-/* PC builder */
-.part-in { animation: part-in 0.55s cubic-bezier(0.2, 0.9, 0.25, 1.2) both; }
-@keyframes part-in { from { opacity: 0; transform: translateY(-34px); } to { opacity: 1; transform: none; } }
-.fan-on { animation: spin 0.7s linear infinite; }
-.cable { stroke-dasharray: 1; animation: draw 0.8s ease-out both; }
-@keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
-.blink { animation: blink 0.5s steps(2) infinite; }
-@keyframes blink { 50% { opacity: 0.2; } }
-.boot { animation: boot 0.2s both; }
-@keyframes boot { from { opacity: 0; } to { opacity: 1; } }
-
-/* "Explore my world" lands with the laptop already open. */
-#motion-stage { scroll-margin-top: -70svh; }
