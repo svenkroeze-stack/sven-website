@@ -1,16 +1,28 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import { projects, site, socials } from "@/content/site";
 import { Cheese } from "./Cheese";
 
+/** Stays out of the way on the first screen and slides in once you scroll. */
 export function Header() {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const update = () => setShown(window.scrollY > 40);
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    return () => window.removeEventListener("scroll", update);
+  }, []);
+
   return (
-    <header className="sticky top-0 z-50 border-b-2 border-ink bg-paper">
+    <header className={`site-header fixed inset-x-0 top-0 z-50 border-b-2 border-ink bg-paper ${shown ? "" : "hidden-header"}`}>
       <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-4 px-5">
-        <a href="#top" className="font-display flex items-center gap-2 text-lg">
+        <a href="#motion-stage" className="font-display flex items-center gap-2 text-lg">
           <Cheese className="size-8" />
           {site.name}
         </a>
         <nav aria-label="Main" className="flex gap-4 text-sm font-bold sm:gap-6">
-          <a className="link" href="#motion-stage">My world</a>
+          <a className="link" href="#world">My world</a>
           <a className="link" href="#about">About</a>
           {projects.length > 0 && <a className="link" href="#projects">Projects</a>}
           {socials.some((s) => s.href) && <a className="link" href="#contact">Contact</a>}

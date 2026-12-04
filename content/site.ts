@@ -9,11 +9,8 @@ export const site = {
 };
 
 export const hero = {
+  /** Read by search engines and screen readers; the first screen only shows the character. */
   heading: "Hey, I'm Sven.",
-  subtitle: "Exploring technology, creating things and turning ideas into reality.",
-  button: "Explore my world",
-  /** Click the skin to cycle through these. */
-  bubbles: ["Hi!", "I play on a MacBook.", "Low FPS, still playing."],
   skin: { src: "/images/skin.png", alt: "Sven's Minecraft skin", width: 305, height: 579 },
 };
 

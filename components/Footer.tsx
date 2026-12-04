@@ -12,7 +12,7 @@ export function Footer() {
             {links.map((s) => <li key={s.label}><a className="link" href={s.href} target="_blank" rel="noreferrer">{s.label}</a></li>)}
           </ul>
         )}
-        <a className="link text-sm font-bold" href="#top">Back to top</a>
+        <a className="link text-sm font-bold" href="#motion-stage">Back to top</a>
       </div>
     </footer>
   );

@@ -1,32 +1,54 @@
 "use client";
 
+import { ChevronDown } from "lucide-react";
 import Image from "next/image";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { hero, world, type Stop } from "@/content/site";
 import { Cheese } from "./Cheese";
+import { focalLength, GameWorld } from "./GameWorld";
 
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
+const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 /** 0 to 1: how far `p` is between `from` and `to`, with soft start and stop. */
 const step = (p: number, from: number, to: number) => {
   const t = clamp((p - from) / (to - from));
   return t * t * (3 - 2 * t);
 };
 
-/** Scroll positions where each part of the story happens. */
-const T = { spin: [0, 0.13], plug: [0.13, 0.2], open: [0.22, 0.32], hop: [0.33, 0.42], launch: [0.44, 0.47], zoom: [0.48, 0.56], look: 0.6 };
+/** Scroll positions (0 to 1) where each part of the story happens. */
+const T = {
+  spin: [0.02, 0.14],
+  plug: [0.14, 0.19],
+  open: [0.2, 0.28],
+  launch: [0.29, 0.33],
+  boot: [0.33, 0.37],
+  load: [0.37, 0.42],
+  hop: [0.43, 0.51],
+  zoom: [0.52, 0.61],
+  look: 0.64,
+};
+
+/** How many degrees one step of `look` turns the player. */
+const TURN = 65;
 
 /** The camera holds on each stop, then turns to the next one. */
-function cameraAt(p: number) {
+function lookAt(p: number) {
   const part = (1 - T.look) / world.stops.length;
   let from = world.welcome.look;
   for (let i = 0; i < world.stops.length; i++) {
     const start = T.look + i * part;
     const to = world.stops[i].look;
-    if (p < start + part) return from + (to - from) * step(p, start, start + part * 0.55);
+    if (p < start + part) return mix(from, to, step(p, start, start + part * 0.6));
     from = to;
   }
   return from;
 }
+
+type Box = { x: number; y: number; w: number; h: number };
+const NONE: Box = { x: 0, y: 0, w: 0, h: 0 };
+
+/** Player height and distance from the bottom, as fractions of the game window. */
+const playerSize = (zoom: number) => ({ height: mix(0.52, 0.36, zoom), bottom: mix(0.03, 0.11, zoom) });
 
 function Sign({ stop }: { stop: Stop }) {
   return (
@@ -42,38 +64,35 @@ function Sign({ stop }: { stop: Stop }) {
   );
 }
 
-/** Blocky hills: each number is the height of one column, in blocks. */
-const FAR = [3, 4, 4, 5, 6, 5, 4, 3, 3, 4, 5, 5, 4, 3, 2, 3];
-const NEAR = [2, 2, 3, 2, 1, 1, 2, 3, 3, 2, 1, 2];
-
-function Hills({ heights, repeat, shift, className }: { heights: number[]; repeat: number; shift: number; className: string }) {
-  const columns = Array.from({ length: heights.length * repeat }, (_, i) => heights[i % heights.length]);
-  return (
-    <div aria-hidden className={`hills ${className}`} style={{ transform: `translateX(calc(-50% - ${shift}vw))` }}>
-      {columns.map((h, i) => <span key={i} style={{ height: `calc(${h} * var(--block))` }} />)}
-    </div>
-  );
+function Skin({ alt = "" }: { alt?: string }) {
+  return <Image src={hero.skin.src} alt={alt} width={hero.skin.width} height={hero.skin.height} priority />;
 }
 
 /**
- * The story: the laptop spins in, gets plugged in, opens, the skin jumps inside,
- * an app opens, and the camera looks around the world behind it.
+ * The whole story: your character, the laptop spinning in, the game starting,
+ * the character hopping in with the camera, and looking around inside.
  */
 export function LaptopStage() {
-  const ref = useRef<HTMLElement>(null);
+  const section = useRef<HTMLElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const display = useRef<HTMLDivElement>(null);
   const [p, setP] = useState(0);
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  const [screen, setScreen] = useState<Box>(NONE);
   const [still, setStill] = useState(false);
+  const [jumps, setJumps] = useState(0);
 
   useEffect(() => {
     const query = window.matchMedia("(prefers-reduced-motion: reduce)");
     let frame = 0;
     const measure = () => {
       frame = 0;
-      const el = ref.current;
-      if (!el) return;
-      const box = el.getBoundingClientRect();
-      const distance = box.height - window.innerHeight;
-      setP(distance > 0 ? clamp(-(box.top - 56) / distance) : 0);
+      const el = section.current;
+      const view = stage.current;
+      if (!el || !view) return;
+      const distance = el.offsetHeight - view.offsetHeight;
+      setP(distance > 0 ? clamp(-el.getBoundingClientRect().top / distance) : 0);
+      setSize((s) => (s.w === view.clientWidth && s.h === view.clientHeight ? s : { w: view.clientWidth, h: view.clientHeight }));
     };
     const queue = () => { frame ||= requestAnimationFrame(measure); };
     const preference = () => setStill(query.matches);
@@ -90,9 +109,20 @@ export function LaptopStage() {
     };
   }, [still]);
 
+  // Find where the laptop's screen is, so the game can start inside it.
+  useLayoutEffect(() => {
+    if (p < T.open[1] || !display.current || !stage.current) return;
+    const a = display.current.getBoundingClientRect();
+    const b = stage.current.getBoundingClientRect();
+    const next = { x: a.left - b.left, y: a.top - b.top, w: a.width, h: a.height };
+    setScreen((s) => (Math.abs(s.x - next.x) + Math.abs(s.y - next.y) + Math.abs(s.w - next.w) > 0.5 ? next : s));
+  }, [p, size]);
+
   if (still) {
     return (
       <section id="motion-stage" aria-label="My world" className="bg-sky px-5 py-16">
+        <h1 className="sr-only">{hero.heading}</h1>
+        <div className="mx-auto mb-10 flex h-[50svh] justify-center [&_img]:h-full [&_img]:w-auto"><Skin alt={hero.skin.alt} /></div>
         <div className="mx-auto grid max-w-3xl gap-5 sm:grid-cols-2">
           {world.stops.map((s) => <Sign key={s.title} stop={s} />)}
         </div>
@@ -103,29 +133,54 @@ export function LaptopStage() {
   const spin = step(p, T.spin[0], T.spin[1]);
   const plug = step(p, T.plug[0], T.plug[1]);
   const open = step(p, T.open[0], T.open[1]);
-  const hop = step(p, T.hop[0], T.hop[1]);
   const launch = step(p, T.launch[0], T.launch[1]);
+  const boot = step(p, T.boot[0], T.boot[1]);
+  const load = clamp((p - T.load[0]) / (T.load[1] - T.load[0]));
+  const hop = step(p, T.hop[0], T.hop[1]);
   const zoom = step(p, T.zoom[0], T.zoom[1]);
-  const camera = cameraAt(p);
+  const look = lookAt(p);
+  const turning = lookAt(p + 0.004) - look;
+
+  // The game window: grows from the dock into the laptop screen, then to the whole page.
+  const dock: Box = { x: screen.x + screen.w / 2, y: screen.y + screen.h * 0.9, w: 0, h: 0 };
+  const from: Box = { x: mix(dock.x, screen.x, boot), y: mix(dock.y, screen.y, boot), w: screen.w * boot, h: screen.h * boot };
+  const game: Box = { x: mix(from.x, 0, zoom), y: mix(from.y, 0, zoom), w: mix(from.w, size.w, zoom), h: mix(from.h, size.h, zoom) };
+  const player = playerSize(zoom);
+
+  // The character: big on the first screen, steps aside for the laptop, then hops into the game.
+  const wide = size.w > size.h;
+  const intro = { x: size.w / 2, y: size.h * 0.52, h: Math.min(size.h * 0.72, size.w * 1.45) };
+  const aside = wide ? { x: size.w * 0.13, y: size.h * 0.62, h: size.h * 0.5 } : { x: size.w * 0.24, y: size.h * 0.815, h: size.h * 0.28 };
+  const settled = playerSize(0);
+  const inside = { x: screen.x + screen.w / 2, y: screen.y + screen.h * (1 - settled.bottom - settled.height / 2), h: screen.h * settled.height };
+  const body = {
+    x: mix(mix(intro.x, aside.x, spin), inside.x, hop),
+    y: mix(mix(intro.y, aside.y, spin), inside.y, hop) - Math.sin(hop * Math.PI) * size.h * 0.3,
+    h: mix(mix(intro.h, aside.h, spin), inside.h, hop),
+  };
+  const arrived = hop >= 1;
+  const focal = focalLength(game.w, game.h);
 
   return (
-    <section ref={ref} id="motion-stage" aria-label="My world" className="relative h-[760svh]">
-      <div className="sticky top-14 h-[calc(100svh-3.5rem)] overflow-hidden bg-jade">
-        {/* 1. The laptop */}
-        <div aria-hidden className="absolute inset-0 grid place-items-center" style={{ visibility: zoom >= 1 ? "hidden" : "visible" }}>
-          <div className="laptop" style={{ transform: `translateY(${(1 - open) * -14}%) scale(${0.55 + spin * 0.45})` }}>
+    <section ref={section} id="motion-stage" aria-label="My world" className="relative h-[900svh]">
+      <h1 className="sr-only">{hero.heading}</h1>
+      <span id="world" className="absolute left-0" style={{ top: `calc((100% - 100svh) * ${T.look})` }} />
+      <div ref={stage} className="sticky top-0 h-svh overflow-hidden" style={{ background: p < T.spin[0] ? "var(--color-sky)" : `color-mix(in srgb, var(--color-jade) ${spin * 100}%, var(--color-sky))` }}>
+        {/* The laptop */}
+        <div aria-hidden className="absolute inset-0 grid place-items-center" style={{ visibility: p <= T.spin[0] || zoom >= 1 ? "hidden" : "visible" }}>
+          <div className="laptop" style={{ transform: `translate(${(1 - spin) * 70}vw, ${(1 - open) * -14}%) scale(${0.4 + spin * 0.6})` }}>
             <div className="cable" style={{ transform: `translateX(${(1 - plug) * 100}vw)`, opacity: p >= T.plug[0] ? 1 : 0 }}>
               <span className={plug >= 1 ? "plug plug-on" : "plug"} />
               <span className="wire" />
             </div>
-            <div className="laptop-body" style={{ transform: `rotateX(${-24 + open * 8}deg) rotateY(${(1 - spin) * -540}deg)` }}>
+            <div className="laptop-body" style={{ transform: `rotateX(${-24 + open * 16}deg) rotateY(${(1 - spin) * -720}deg)` }}>
               <div className="laptop-lid" style={{ transform: `rotateX(${-86 + open * 86}deg)` }}>
                 <div className="laptop-face laptop-screen">
-                  <div className="desktop" style={{ opacity: step(p, T.open[0] + 0.05, T.open[1]) }}>
+                  <div ref={display} className="desktop" style={{ opacity: step(p, T.open[0] + 0.04, T.open[1]) }}>
                     <div className="dock">
                       <i /><i />
                       <span className="app" style={{ transform: `translateY(${-Math.abs(Math.sin(launch * Math.PI * 2)) * 70}%)` }}>
-                        <Cheese className="h-full w-full" />
+                        <span className="grass-icon" />
                       </span>
                       <i /><i />
                     </div>
@@ -141,43 +196,60 @@ export function LaptopStage() {
           </div>
         </div>
 
-        {/* 2. The skin jumps into the screen */}
-        <div
-          aria-hidden
-          className="jumper"
-          style={{
-            opacity: p > T.open[0] && hop < 1 ? step(p, T.open[0], T.open[0] + 0.025) : 0,
-            transform: `translate(calc(-50% + ${(1 - hop) * -32}vw), calc(-50% + ${(1 - hop) * 22 - Math.sin(hop * Math.PI) * 26}svh)) scale(${1 - hop * 0.8}) rotate(${hop * 360}deg)`,
-          }}
-        >
-          <Image src={hero.skin.src} alt="" width={hero.skin.width} height={hero.skin.height} />
-        </div>
-
-        {/* 3. The app window grows out of the dock, and we look around inside it */}
-        <div
-          className="world"
-          style={{
-            visibility: zoom > 0 ? "visible" : "hidden",
-            opacity: clamp(zoom * 3),
-            transform: `scale(${0.03 + zoom * 0.97})`,
-            borderRadius: `${(1 - zoom) * 120}px`,
-          }}
-        >
-          <div aria-hidden className="sun" style={{ transform: `translateX(${-camera * 12}vw)` }} />
-          <Hills heights={FAR} repeat={5} shift={camera * 35} className="hills-far" />
-          <Hills heights={NEAR} repeat={8} shift={camera * 65} className="hills-near" />
-          <div aria-hidden className="ground" />
-          {[world.welcome, ...world.stops].map((stop) => (
-            <div key={stop.title} className="spot" style={{ transform: `translateX(${(stop.look - camera) * 100}%)` }}>
-              <Sign stop={stop} />
-            </div>
-          ))}
-          <div aria-hidden className="player" style={{ transform: `translateX(-50%) scaleX(${camera < -0.05 ? -1 : 1})` }}>
-            <Image src={hero.skin.src} alt="" width={hero.skin.width} height={hero.skin.height} />
+        {/* The game */}
+        {boot > 0 && screen.w > 0 && (
+          <div className="game" style={{ left: game.x, top: game.y, width: game.w, height: game.h }}>
+            <GameWorld yaw={look * TURN} width={game.w} height={game.h} />
+            {load < 1 && (
+              <div className="loading">
+                <Cheese className="w-[16%]" />
+                <p>Loading world</p>
+                <div><span style={{ width: `${load * 100}%` }} /></div>
+              </div>
+            )}
+            {arrived && (
+              <div aria-hidden className="player" style={{ height: `${player.height * 100}%`, bottom: `${player.bottom * 100}%`, transform: `translateX(-50%) scaleX(${turning < -0.001 ? -1 : 1}) rotate(${Math.sin(look * 14) * (Math.abs(turning) > 0.001 ? 4 : 0)}deg)` }}>
+                <Skin />
+              </div>
+            )}
+            {zoom >= 1 && (
+              <>
+                <span aria-hidden className="crosshair" />
+                <div aria-hidden className="hotbar">
+                  {Array.from({ length: 9 }, (_, i) => <span key={i} className={i === 0 ? "selected" : undefined}>{i === 0 && <Cheese className="h-full w-full" />}</span>)}
+                </div>
+                {[world.welcome, ...world.stops].map((stop) => {
+                  const angle = (stop.look - look) * TURN;
+                  const seen = Math.abs(angle) < 55;
+                  return (
+                    <div key={stop.title} className="spot" style={{ visibility: seen ? "visible" : "hidden", transform: `translateX(${seen ? Math.tan((angle * Math.PI) / 180) * focal : 0}px)` }}>
+                      <Sign stop={stop} />
+                    </div>
+                  );
+                })}
+              </>
+            )}
           </div>
-        </div>
+        )}
 
-        <a href="#about" className="skip">Skip</a>
+        {/* The character, until he is inside the game */}
+        {!arrived && size.h > 0 && (
+          <button
+            type="button"
+            tabIndex={p < T.spin[0] ? 0 : -1}
+            onClick={() => setJumps((n) => n + 1)}
+            aria-label="Make the character jump"
+            className="character"
+            style={{ left: body.x, top: body.y, height: body.h, transform: `translate(-50%, -50%) rotate(${hop * 360}deg)` }}
+          >
+            <span key={jumps} className={jumps ? "jump" : undefined}><Skin alt={hero.skin.alt} /></span>
+          </button>
+        )}
+        {/* Shown before the page has measured itself */}
+        {size.h === 0 && <div className="character first-paint"><span><Skin alt={hero.skin.alt} /></span></div>}
+
+        {p < T.spin[0] && <ChevronDown aria-label="Scroll down" className="bounce absolute bottom-4 left-1/2 size-9 -translate-x-1/2" />}
+        {p >= T.spin[0] && <a href="#about" className="skip">Skip</a>}
       </div>
     </section>
   );
