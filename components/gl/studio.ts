@@ -1,0 +1,223 @@
+import { ai } from "@/content/site";
+import { MODE, Shape, WHITE, hex, type Engine, type UV } from "./engine";
+import { apply, clamp, move, mul, norm, rotX, rotY, rotZ, size, span, type Mat4, type V3 } from "./math";
+
+/** The bright studio: the MacBook, and the AI, 3D modelling, 3D printing and YouTube scenes. */
+export const PAPER = hex(0xe9e9ee);
+export const SKY = hex(0xffffff);
+export const LID = { width: 3.3, height: 2.0625, middle: 1.16 };
+
+type P2 = [number, number];
+
+/** A flat shape with thickness: the outline is drawn in x/y and pushed from z0 to z1. */
+function slab(s: Shape, outline: P2[], z0: number, z1: number, color: V3, map: (p: P2) => UV = () => [0.01, 0.01]) {
+  const cx = outline.reduce((a, p) => a + p[0], 0) / outline.length, cy = outline.reduce((a, p) => a + p[1], 0) / outline.length;
+  outline.forEach((p, i) => {
+    const q = outline[(i + 1) % outline.length];
+    const n = norm([q[1] - p[1], p[0] - q[0], 0]);
+    s.vertex([cx, cy, z1], [0, 0, 1], map([cx, cy]), color); s.vertex([p[0], p[1], z1], [0, 0, 1], map(p), color); s.vertex([q[0], q[1], z1], [0, 0, 1], map(q), color);
+    s.vertex([cx, cy, z0], [0, 0, -1], map([cx, cy]), color); s.vertex([q[0], q[1], z0], [0, 0, -1], map(q), color); s.vertex([p[0], p[1], z0], [0, 0, -1], map(p), color);
+    s.quad([[p[0], p[1], z0], [q[0], q[1], z0], [q[0], q[1], z1], [p[0], p[1], z1]], color, [[0.01, 0.01], [0.01, 0.01], [0.01, 0.01], [0.01, 0.01]], n);
+  });
+  return s;
+}
+
+function rounded(x0: number, y0: number, x1: number, y1: number, r: number): P2[] {
+  const out: P2[] = [];
+  const corners: [number, number, number][] = [[x1 - r, y0 + r, -90], [x1 - r, y1 - r, 0], [x0 + r, y1 - r, 90], [x0 + r, y0 + r, 180]];
+  for (const [x, y, start] of corners) for (let i = 0; i <= 6; i++) { const a = ((start + i * 15) * Math.PI) / 180; out.push([x + Math.cos(a) * r, y + Math.sin(a) * r]); }
+  return out;
+}
+
+const canvasOf = (w: number, h: number) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return [c, c.getContext("2d")!] as const; };
+
+export function createStudio(engine: Engine) {
+  const { mesh } = engine;
+  const plane = mesh(new Shape().quad([[-0.5, -0.5, 0], [0.5, -0.5, 0], [0.5, 0.5, 0], [-0.5, 0.5, 0]]));
+  const flipped = mesh(new Shape().quad([[-0.5, -0.5, 0], [0.5, -0.5, 0], [0.5, 0.5, 0], [-0.5, 0.5, 0]], WHITE, [[0, 0], [1, 0], [1, 1], [0, 1]]));
+  const cube = mesh(new Shape().box([-0.5, -0.5, -0.5], [0.5, 0.5, 0.5]));
+  const soft = mesh(new Shape().quad([[-0.5, 0, 0.5], [0.5, 0, 0.5], [0.5, 0, -0.5], [-0.5, 0, -0.5]]));
+
+  const block = (at: Mat4, dims: V3, color: V3, mode: number = MODE.lit) => engine.draw(cube, null, { model: mul(at, size(...dims)), mode, tint: [color[0], color[1], color[2], 1] });
+  const shadow = (x: number, z: number, w: number, d: number, strength = 0.28, y = 0.004) => engine.draw(soft, null, { model: mul(move(x, y, z), size(w, 1, d)), mode: MODE.shadow, tint: [0.08, 0.08, 0.14, strength], blend: true });
+
+  // ---------- MacBook ----------
+  const silver = hex(0xd6d8dd), black = hex(0x0a0a0c);
+  const base = mesh(slab(new Shape(), rounded(-1.75, -1.17, 1.75, 1.17, 0.14), 0, 0.12, silver));
+  const shell = mesh(slab(new Shape(), rounded(-1.75, 0, 1.75, 2.32, 0.14), -0.065, 0, silver));
+  const bezel = mesh(slab(new Shape(), rounded(-1.72, 0.035, 1.72, 2.29, 0.11), 0, 0.004, black));
+  const notch = mesh(slab(new Shape(), rounded(-0.2, 2.11, 0.2, 2.2, 0.035), 0.006, 0.009, black));
+  const well = new Shape().box([-1.52, 0.12, -0.99], [1.52, 0.123, 0.18], hex(0xc2c4ca));
+  const keys = new Shape();
+  for (let row = 0; row < 5; row++) {
+    const count = row === 4 ? 11 : 14;
+    for (let i = 0; i < count; i++) {
+      const unit = 2.96 / 14;
+      let x = -1.48 + i * unit, w = unit;
+      if (row === 4) { x = -1.48 + (i < 4 ? i * unit : i === 4 ? 4 * unit : (i + 4) * unit); w = i === 4 ? unit * 5 : unit; }
+      keys.box([x + 0.022, 0.12, -0.95 + row * 0.22], [x + w - 0.022, 0.14, -0.795 + row * 0.22], hex(0x2b2d33));
+    }
+  }
+  const deck = mesh(well), keyboard = mesh(keys);
+  const pad = mesh(slab(new Shape(), rounded(-0.65, -1.02, 0.65, -0.34, 0.05), 0.121, 0.123, hex(0xcbcdd2)));
+  const [logoCanvas, l] = canvasOf(256, 256);
+  l.fillStyle = "#f6c445"; l.beginPath(); l.moveTo(36, 62); l.lineTo(222, 36); l.quadraticCurveTo(236, 120, 224, 212); l.lineTo(34, 224); l.quadraticCurveTo(46, 140, 36, 62); l.fill();
+  l.fillStyle = "#d99a1e"; for (const [x, y, r] of [[92, 104, 24], [174, 90, 14], [162, 160, 21], [80, 180, 11]]) { l.beginPath(); l.arc(x, y, r, 0, 7); l.fill(); }
+  const logo = engine.texture(logoCanvas, false, false);
+
+  /** `lid` is the hinge angle: 1.5708 is closed, -0.14 is open. */
+  const laptopParts = (at: Mat4, lid: number) => ({ hinge: mul(at, move(0, 0.13, -1.15), rotX(lid)) });
+  const laptop = (at: Mat4, lid: number, screen: WebGLTexture | null, power: number) => {
+    const flat = mul(at, rotX(-Math.PI / 2));
+    engine.draw(base, null, { model: flat, mode: MODE.metal });
+    engine.draw(deck, null, { model: at, mode: MODE.metal });
+    engine.draw(keyboard, null, { model: at });
+    engine.draw(pad, null, { model: flat, mode: MODE.metal });
+    const { hinge } = laptopParts(at, lid);
+    engine.draw(shell, null, { model: hinge, mode: MODE.metal });
+    engine.draw(bezel, null, { model: hinge, mode: MODE.flat });
+    engine.draw(flipped, screen, { model: mul(hinge, move(0, LID.middle, 0.006), size(LID.width, LID.height, 1)), mode: MODE.flat, tint: [power, power, power, 1] });
+    engine.draw(notch, null, { model: hinge, mode: MODE.flat });
+    engine.draw(plane, logo, { model: mul(hinge, move(0, 1.16, -0.069), rotY(Math.PI), size(0.5)), mode: MODE.flat });
+  };
+  /** Centre of the screen and the direction it faces, for flying the camera into it. */
+  const screenSpot = (at: Mat4, lid: number) => {
+    const { hinge } = laptopParts(at, lid);
+    const middle = apply(hinge, [0, LID.middle, 0.006]), front = apply(hinge, [0, LID.middle, 1.006]);
+    return { middle, normal: norm([front[0] - middle[0], front[1] - middle[1], front[2] - middle[2]]) };
+  };
+  const cable = (portX: number, z: number, plugged: number) => {
+    const x = portX + (1 - plugged) * 9;
+    block(move(x + 0.12, 0.065, z), [0.24, 0.09, 0.17], hex(0xf4f4f6));
+    block(move(x + 0.26, 0.065, z), [0.06, 0.06, 0.1], hex(0xd0d2d8));
+    block(move(x + 6.28, 0.05, z), [12, 0.045, 0.045], hex(0xf4f4f6));
+    if (plugged >= 1) block(move(x + 0.14, 0.113, z), [0.04, 0.012, 0.04], hex(0x5ee27a), MODE.flat);
+  };
+
+  // ---------- AI chat ----------
+  const [chat, c] = canvasOf(1024, 1024);
+  const chatTexture = engine.texture(chat, false, false);
+  const panel = mesh(new Shape().quad([[-1.5, -1.2, 0], [1.5, -1.2, 0], [1.5, 1.2, 0], [-1.5, 1.2, 0]], WHITE, [[0, 0.8], [1, 0.8], [1, 0], [0, 0]]));
+  const panelBack = mesh(slab(new Shape(), rounded(-1.54, -1.24, 1.54, 1.24, 0.1), -0.07, -0.004, hex(0xdcdde2)));
+  let drawn = "";
+  const box = (x: number, y: number, w: number, h: number, r: number, color: string) => { c.fillStyle = color; c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.fill(); };
+  const paintChat = (age: number) => {
+    const typed = Math.floor(clamp(age / 1.6) * ai.prompt.length);
+    const lines = Math.floor(clamp((age - 2) / 2.2) * 9);
+    const key = `${typed} ${lines}`;
+    if (key === drawn) return;
+    drawn = key;
+    const font = 'Inter, ui-sans-serif, system-ui, sans-serif';
+    c.fillStyle = "#ffffff"; c.fillRect(0, 0, 1024, 1024);
+    c.fillStyle = "#f4f4f6"; c.fillRect(0, 0, 1024, 108);
+    c.fillStyle = "#1d1d1f"; c.font = `700 46px ${font}`; c.textBaseline = "middle"; c.textAlign = "center"; c.fillText(ai.name, 512, 56);
+    c.textAlign = "left";
+    const sent = age > 1.8;
+    const words = ai.prompt.slice(0, typed);
+    if (sent) {
+      c.font = `500 40px ${font}`;
+      const w = Math.min(880, c.measureText(ai.prompt).width + 72);
+      box(984 - w, 150, w, 100, 34, "#1d1d1f");
+      c.fillStyle = "#fff"; c.fillText(ai.prompt, 1020 - w, 201, w - 72);
+    }
+    for (let i = 0; i < lines; i++) box(60, 306 + i * 44 + (i > 3 ? 18 : 0), [760, 840, 690, 420, 520, 610, 470, 560, 330][i], 20, 10, i > 3 ? "#cfd6e6" : "#e2e2e7");
+    box(40, 704, 944, 88, 44, "#f4f4f6");
+    c.font = `500 36px ${font}`; c.fillStyle = sent ? "#9a9aa2" : "#1d1d1f";
+    c.fillText(sent ? "Ask anything" : `${words}|`, 84, 749, 790);
+    box(902, 718, 62, 60, 30, typed > 0 && !sent ? "#1d1d1f" : "#d4d4da");
+    engine.update(chatTexture, chat);
+  };
+  const chatPanel = (at: Mat4, age: number) => {
+    paintChat(age);
+    engine.draw(panelBack, null, { model: at, mode: MODE.metal });
+    engine.draw(panel, chatTexture, { model: at, mode: MODE.flat });
+  };
+
+  // ---------- 3D modelling and printing ----------
+  const [skinCanvas, k] = canvasOf(256, 256);
+  k.fillStyle = "#f7c94b"; k.fillRect(0, 0, 256, 256);
+  k.fillStyle = "#dc9d25"; for (const [x, y, r] of [[70, 190, 22], [150, 150, 30], [205, 205, 16], [190, 90, 18], [105, 225, 11], [40, 235, 8]]) { k.beginPath(); k.arc(x, y, r, 0, 7); k.fill(); }
+  const cheeseTexture = engine.texture(skinCanvas, false, false);
+  const outline: P2[] = [[-0.85, 0], [0.85, 0], [0.85, 1.0], [-0.85, 0.34]];
+  const wedge = mesh(slab(new Shape(), outline, -0.45, 0.45, WHITE, ([x, y]) => [(x + 0.9) / 1.8, 1 - y / 1.1]));
+  const wireShape = new Shape();
+  const line = (a: V3, b: V3) => { for (const p of [a, b]) wireShape.vertex(p, [0, 0, 1], [0.5, 0.5], WHITE); };
+  const top = (x: number) => 0.34 + ((x + 0.85) / 1.7) * 0.66;
+  for (const z of [-0.452, 0.452]) {
+    outline.forEach((p, i) => { const q = outline[(i + 1) % 4]; line([p[0], p[1], z], [q[0], q[1], z]); });
+    for (let i = 1; i < 6; i++) { const x = -0.85 + i * 0.2833; line([x, 0, z], [x, top(x), z]); }
+    line([-0.85, 0.17, z], [0.85, 0.5, z]);
+  }
+  for (let i = 0; i <= 6; i++) { const x = -0.85 + i * 0.2833; line([x, top(x), -0.452], [x, top(x), 0.452]); line([x, 0, -0.452], [x, 0, 0.452]); }
+  const wire = mesh(wireShape, true);
+  const gridShape = new Shape();
+  const grid = (a: V3, b: V3, color: V3) => { for (const p of [a, b]) gridShape.vertex(p, [0, 1, 0], [0.5, 0.5], color); };
+  for (let i = -8; i <= 8; i++) {
+    const g = hex(0xc9cad2);
+    grid([i * 0.35, 0, -2.8], [i * 0.35, 0, 2.8], i === 0 ? hex(0x4fb34a) : g);
+    grid([-2.8, 0, i * 0.35], [2.8, 0, i * 0.35], i === 0 ? hex(0xe2515c) : g);
+  }
+  const floorGrid = mesh(gridShape, true);
+
+  const modelling = (x: number, y: number, z: number, age: number, spin: number) => {
+    engine.draw(floorGrid, null, { model: move(x, 0.006, z), mode: MODE.flat });
+    shadow(x, z, 2.6, 1.7, 0.2, 0.008);
+    const at = mul(move(x, y, z), rotY(-0.55 + Math.sin(spin * 0.5) * 0.35), move(0, -0.5, 0));
+    const solid = span(age, 1.3, 2.4);
+    if (solid > 0) engine.draw(wedge, cheeseTexture, { model: at, mode: MODE.lit, tint: [1, 1, 1, solid], blend: solid < 1 });
+    const orange = hex(0xff8a1f), ink = hex(0x55565e);
+    engine.draw(wire, null, { model: mul(at, move(0, -0.002, 0), size(1.004)), mode: MODE.flat, tint: [...(solid > 0.5 ? orange : ink), 1] as [number, number, number, number], clip: clamp(age / 1.2) * 1.1 });
+    if (solid >= 1) {
+      const centre = mul(move(x + 0.1, y + 0.12, z + 0.85));
+      const arrows: [V3, V3, number][] = [[[1, 0, 0], hex(0xe2515c), 0], [[0, 1, 0], hex(0x4fb34a), 1], [[0, 0, 1], hex(0x3f7fe0), 2]];
+      for (const [d, color] of arrows) {
+        block(mul(centre, move(d[0] * 0.3, d[1] * 0.3, d[2] * 0.3)), [0.025 + d[0] * 0.58, 0.025 + d[1] * 0.58, 0.025 + d[2] * 0.58], color, MODE.flat);
+        block(mul(centre, move(d[0] * 0.65, d[1] * 0.65, d[2] * 0.65), rotY(0.78), rotZ(0.78)), [0.1, 0.1, 0.1], color, MODE.flat);
+      }
+    }
+  };
+
+  const printer = (x: number, z: number, age: number, t: number) => {
+    const frame = hex(0xcfd1d7), dark = hex(0x26272c);
+    shadow(x, z, 4, 2.6, 0.3);
+    block(move(x, 0.17, z), [2.7, 0.34, 1.5], dark);
+    block(move(x, 0.36, z), [2.74, 0.05, 1.54], frame, MODE.metal);
+    block(move(x + 0.95, 0.2, z + 0.76), [0.5, 0.2, 0.02], hex(0x7fe0a0), MODE.flat);
+    block(move(x, 0.5, z + 0.1), [2.0, 0.07, 1.25], hex(0x3a3b42), MODE.metal);
+    for (const side of [-1.3, 1.3]) block(move(x + side, 1.52, z - 0.45), [0.17, 2.32, 0.17], frame, MODE.metal);
+    block(move(x, 2.72, z - 0.45), [2.77, 0.17, 0.17], frame, MODE.metal);
+    const done = clamp(age / 5.5);
+    const height = done * 0.9;
+    const model = mul(move(x, 0.535, z + 0.1), size(0.9));
+    engine.draw(wedge, cheeseTexture, { model, clip: Math.max(0.02, done * 1.0) });
+    const level = 0.535 + height + 0.17;
+    const head = x + Math.sin(t * 4.2) * 0.62 * (done < 1 ? 1 : 0) + (done < 1 ? 0 : 0.85);
+    block(move(x, level + 0.2, z - 0.33), [2.55, 0.12, 0.1], frame, MODE.metal);
+    block(move(head, level + 0.18, z - 0.02), [0.36, 0.4, 0.46], dark);
+    block(move(head, level + 0.2, z + 0.22), [0.28, 0.24, 0.02], frame, MODE.metal);
+    block(move(head, level - 0.075, z + 0.1), [0.07, 0.11, 0.07], hex(0xc89b4a), MODE.metal);
+    if (done < 1) block(move(head, level - 0.15, z + 0.1), [0.035, 0.035, 0.035], hex(0xffd75e), MODE.flat);
+    block(move(x - 0.85, 2.96, z - 0.52), [0.09, 0.4, 0.09], frame, MODE.metal);
+    block(move(x - 0.85, 3.12, z - 0.49), [0.12, 0.12, 0.2], dark);
+    for (let i = 0; i < 4; i++) block(mul(move(x - 0.85, 3.12, z - 0.43), rotZ((i / 4) * Math.PI + (done < 1 ? t : 0))), [0.36, 0.05, 0.04], hex(0xe0ac2e));
+    for (let i = 0; i < 12; i++) block(mul(move(x - 0.85, 3.12, z - 0.45), rotZ((i / 12) * Math.PI * 2 + (done < 1 ? t : 0)), move(0, 0.2, 0)), [0.13, 0.12, 0.22], hex(0xf6c445));
+  };
+
+  // ---------- YouTube ----------
+  const tri = mesh(slab(new Shape(), [[-0.2, -0.27], [0.28, 0], [-0.2, 0.27]], 0, 0.02, WHITE));
+  const disc = mesh(slab(new Shape(), rounded(-0.5, -0.36, 0.5, 0.36, 0.2), 0, 0.01, WHITE));
+  const frameBox = mesh(slab(new Shape(), rounded(-1.78, -1.06, 1.78, 1.06, 0.1), -0.09, 0, hex(0x141519)));
+  const video = (at: Mat4, picture: WebGLTexture, t: number) => {
+    engine.draw(frameBox, null, { model: at, mode: MODE.metal });
+    engine.draw(flipped, picture, { model: mul(at, move(0, 0, 0.004), size(3.4, 1.9125, 1)), mode: MODE.flat, tint: [0.82, 0.82, 0.86, 1] });
+    const pulse = 1 + Math.sin(t * 2.4) * 0.04;
+    engine.draw(disc, null, { model: mul(at, move(0, 0.05, 0.02), size(0.82 * pulse)), mode: MODE.flat, tint: [0.05, 0.05, 0.07, 0.78], blend: true });
+    engine.draw(tri, null, { model: mul(at, move(0, 0.05, 0.04), size(0.62 * pulse)), mode: MODE.flat });
+    const k = (t * 0.07) % 1;
+    block(mul(at, move(0, -0.83, 0.02)), [3.1, 0.035, 0.005], hex(0x8b8c94), MODE.flat);
+    block(mul(at, move(-1.55 + k * 1.55, -0.83, 0.026)), [k * 3.1, 0.036, 0.005], WHITE, MODE.flat);
+    block(mul(at, move(-1.55 + k * 3.1, -0.83, 0.03)), [0.09, 0.09, 0.02], WHITE, MODE.flat);
+  };
+
+  return { laptop, screenSpot, cable, shadow, chatPanel, modelling, printer, video };
+}

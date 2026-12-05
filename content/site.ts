@@ -2,8 +2,8 @@
 
 export const site = {
   name: "Sven",
-  title: "Sven | Gaming, tech, 3D printing and YouTube",
-  description: "Sven is a student who plays Minecraft on a MacBook, prints on a Bambu Lab, makes things and puts them online.",
+  title: "Sven | Minecraft, AI, 3D modelling, 3D printing and YouTube",
+  description: "Sven is a student who plays Minecraft on a MacBook, builds with AI, models in 3D, prints on a Bambu Lab and makes videos.",
   url: "https://vibe-site.svenkroeze.workers.dev",
   locale: "en_US",
 };
@@ -11,27 +11,26 @@ export const site = {
 export const hero = {
   /** Read by search engines and screen readers; the first screen only shows the character. */
   heading: "Hey, I'm Sven.",
-  skin: { src: "/images/skin.png", alt: "Sven's Minecraft skin", width: 305, height: 579 },
 };
 
-export type Stop = {
-  /** Where the camera looks: negative is left, positive is right. */
-  look: number;
+export type Card = {
   title: string;
   text: string;
   /** Optional photo, e.g. "/images/printer.jpg" (put the file in public/images). */
   photo?: { src: string; alt: string };
 };
 
-/** The world inside the laptop, in the order the camera visits it. */
-export const world: { welcome: Stop; stops: Stop[] } = {
-  welcome: { look: 0, title: "You're in.", text: "Drag to look around, or pick a slot below." },
-  stops: [
-    { look: -1, title: "Gaming", text: "Minecraft, on a MacBook. The FPS is low. I play anyway." },
-    { look: 1, title: "3D printing", text: "Designing things and printing them on a Bambu Lab." },
-    { look: -2, title: "Tech and AI", text: "A MacBook, AI tools, some code and a lot of trying things out." },
-    { look: 2, title: "YouTube", text: "Making videos, plus the graphics that go with them." },
-  ],
+/** The chat shown in the AI scene. `prompt` is what gets typed. */
+export const ai = { name: "Claude", prompt: "Help me build my website" };
+
+/** The text next to each part of the story. */
+export const story: Record<"minecraft" | "portal" | "ai" | "modelling" | "printing" | "youtube", Card> = {
+  minecraft: { title: "Minecraft", text: "I play it on a MacBook. The FPS is low. I play anyway." },
+  portal: { title: "Through the portal", text: "Next stop: the things I make outside the game." },
+  ai: { title: "AI with Claude", text: "I use Claude to try out ideas, write code and build things like this website." },
+  modelling: { title: "3D modelling", text: "Making models and graphics in Blender." },
+  printing: { title: "3D printing", text: "Then the models become real on a Bambu Lab printer." },
+  youtube: { title: "YouTube", text: "Making videos, plus the graphics that go with them." },
 };
 
 export const about = {

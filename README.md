@@ -8,10 +8,8 @@ npm run dev
 npm run deploy   # not needed if Cloudflare builds from GitHub
 ```
 
-Edit text, photos, projects and links in `content/site.ts`. Photos go in `public/images/`.
-
-- `world.stops[].photo` adds a photo to a sign inside the laptop.
-- `projects` is empty; the section appears when you add one.
-- `socials` links appear when they have an `href`.
-- The speed of the opening animation is set in `SCRIPT` and `PER_STOP` in `components/useStory.ts`.
-- The 3D world is drawn in `components/GameWorld.tsx`.
+- All text is in `content/site.ts` (`story` for the scenes, `ai` for the chat, `about`, `projects`, `socials`).
+- Photos go in `public/images/`. `story.<scene>.photo` adds one next to that scene.
+- `public/images/skin64.png` is the Minecraft skin file. Replace it to change the character.
+- Timing: chapters in `components/useStory.ts`, camera and movement in `components/gl/director.ts`.
+- Scenes: block world and portal in `components/gl/minecraft.ts`, MacBook and the other scenes in `components/gl/studio.ts`.

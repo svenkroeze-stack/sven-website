@@ -15,13 +15,13 @@ export function Header() {
   }, []);
 
   return (
-    <header className={`site-header fixed inset-x-0 top-0 z-50 border-b-2 border-ink bg-paper ${shown ? "" : "hidden-header"}`}>
+    <header className={`site-header fixed inset-x-0 top-0 z-50 border-b border-line bg-white/85 backdrop-blur-xl ${shown ? "" : "hidden-header"}`}>
       <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-4 px-5">
-        <a href="#motion-stage" className="font-display flex items-center gap-2 text-lg">
-          <Cheese className="size-8" />
+        <a href="#motion-stage" className="flex items-center gap-2 text-lg font-bold tracking-tight">
+          <Cheese className="size-7" />
           {site.name}
         </a>
-        <nav aria-label="Main" className="flex gap-4 text-sm font-bold sm:gap-6">
+        <nav aria-label="Main" className="flex gap-5 text-sm font-medium sm:gap-7">
           <a className="link" href="#motion-stage" onClick={() => window.dispatchEvent(new Event("go-world"))}>My world</a>
           <a className="link" href="#about">About</a>
           {projects.length > 0 && <a className="link" href="#projects">Projects</a>}
