@@ -101,10 +101,15 @@ export function createStudio(engine: Engine) {
   const panelBack = mesh(slab(new Shape(), rounded(-1.54, -1.24, 1.54, 1.24, 0.1), -0.07, -0.004, hex(0xdcdde2)));
   let drawn = "";
   const box = (x: number, y: number, w: number, h: number, r: number, color: string) => { c.fillStyle = color; c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.fill(); };
+  /** The questions appear one after another, each typed and then answered with placeholder lines. */
+  const EACH = 1.1;
   const paintChat = (age: number) => {
-    const typed = Math.floor(clamp(age / 1.6) * ai.prompt.length);
-    const lines = Math.floor(clamp((age - 2) / 2.2) * 9);
-    const key = `${typed} ${lines}`;
+    const turn = Math.min(ai.prompts.length - 1, Math.floor(age / EACH));
+    const within = age - turn * EACH;
+    const typed = Math.floor(clamp(within / 0.55) * ai.prompts[turn].length);
+    const sent = within > 0.65;
+    const lines = Math.floor(clamp((within - 0.7) / 0.35) * 2);
+    const key = `${turn} ${typed} ${sent} ${lines}`;
     if (key === drawn) return;
     drawn = key;
     const font = 'Inter, ui-sans-serif, system-ui, sans-serif';
@@ -112,18 +117,19 @@ export function createStudio(engine: Engine) {
     c.fillStyle = "#f4f4f6"; c.fillRect(0, 0, 1024, 108);
     c.fillStyle = "#1d1d1f"; c.font = `700 46px ${font}`; c.textBaseline = "middle"; c.textAlign = "center"; c.fillText(ai.name, 512, 56);
     c.textAlign = "left";
-    const sent = age > 1.8;
-    const words = ai.prompt.slice(0, typed);
-    if (sent) {
-      c.font = `500 40px ${font}`;
-      const w = Math.min(880, c.measureText(ai.prompt).width + 72);
-      box(984 - w, 150, w, 100, 34, "#1d1d1f");
-      c.fillStyle = "#fff"; c.fillText(ai.prompt, 1020 - w, 201, w - 72);
-    }
-    for (let i = 0; i < lines; i++) box(60, 306 + i * 44 + (i > 3 ? 18 : 0), [760, 840, 690, 420, 520, 610, 470, 560, 330][i], 20, 10, i > 3 ? "#cfd6e6" : "#e2e2e7");
+    c.font = `500 36px ${font}`;
+    ai.prompts.forEach((prompt, i) => {
+      if (i > turn || (i === turn && !sent)) return;
+      const y = 128 + i * 140;
+      const w = Math.min(880, c.measureText(prompt).width + 60);
+      box(984 - w, y, w, 68, 28, "#1d1d1f");
+      c.fillStyle = "#fff"; c.fillText(prompt, 1014 - w, y + 35, w - 60);
+      const shown = i < turn ? 2 : lines;
+      for (let n = 0; n < shown; n++) box(52, y + 80 + n * 26, [640 - i * 40, 430 + i * 55][n], 14, 7, "#dcdde4");
+    });
     box(40, 704, 944, 88, 44, "#f4f4f6");
-    c.font = `500 36px ${font}`; c.fillStyle = sent ? "#9a9aa2" : "#1d1d1f";
-    c.fillText(sent ? "Ask anything" : `${words}|`, 84, 749, 790);
+    c.fillStyle = sent ? "#9a9aa2" : "#1d1d1f";
+    c.fillText(sent ? "Ask anything" : `${ai.prompts[turn].slice(0, typed)}|`, 84, 749, 790);
     box(902, 718, 62, 60, 30, typed > 0 && !sent ? "#1d1d1f" : "#d4d4da");
     engine.update(chatTexture, chat);
   };

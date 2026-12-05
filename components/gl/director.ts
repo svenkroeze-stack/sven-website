@@ -56,7 +56,7 @@ export function createDirector(canvas: HTMLCanvasElement) {
     // ---------------- The block world ----------------
     const arrive: Camera = { eye: [3.6, 2.9, 7], target: [0, 1.15, -1], tan: mcTan, shiftX: 0, shiftY: 0 };
     const worldScene = (at: number) => {
-      const meet = fit([0, 1.15, 0], [0.42, 0.2, 1], 1.55, 1.55, card, mcTan);
+      const meet = fit(wide ? [-0.55, 1.1, -0.7] : [-0.25, 1.15, -0.3], [0.42, 0.25, 1], wide ? 2.15 : 1.55, wide ? 1.8 : 1.65, card, mcTan);
       let pos: V3 = [0, 0, 0];
       let yaw = facing(pos, wide ? meet.eye : arrive.eye);
       let pose: Pose = stand(clock);
@@ -66,23 +66,32 @@ export function createDirector(canvas: HTMLCanvasElement) {
         pose = blend(leap(0.8), stand(clock), k * k);
       } else if (at < 12.5) {
         const squash = Math.sin(clamp((at - 7.35) / 0.45) * Math.PI);
-        pose = { ...blend(stand(clock), wave(clock, 1), span(at, 8.9, 9.5) * (1 - span(at, 11.4, 12))), body: squash * 0.25 };
+        pose = { ...blend(stand(clock), wave(clock, 1), span(at, 7.9, 8.3) * (1 - span(at, 8.9, 9.25))), body: squash * 0.25 };
+        // Sword out, then two swings
+        const holding = span(at, 9.7, 10);
+        let swing = -0.3;
+        for (const start of [10.5, 11.35]) {
+          const k = clamp((at - start) / 0.7);
+          if (k > 0 && k < 1) swing = k < 0.45 ? mix(-0.3, -2.7, span(k, 0, 0.45)) : k < 0.65 ? mix(-2.7, -0.15, span(k, 0.45, 0.65)) : mix(-0.15, -0.3, span(k, 0.65, 1));
+        }
+        if (holding > 0) pose = { ...pose, armR: [mix(pose.armR[0], swing, holding), pose.armR[1]], body: pose.body + Math.max(0, -swing - 0.3) * -0.03 };
       } else {
         const first = clamp((at - 12.9) / 2.6), second = clamp((at - 18) / 2.3);
         pos = [(first - second) * 0.75, 0, first * -7.6 + second * -3.9];
         yaw = mix(yaw, yaw > 0 ? Math.PI : -Math.PI, span(at, 12.5, 13));
         const moving = (first > 0 && first < 1) || (second > 0 && second < 1);
         pose = moving ? walk(pos[2] * 3.4) : stand(clock);
+        pose = { ...pose, armR: [pose.armR[0] * 0.5 - 0.3, pose.armR[1]] };
       }
       pos = [pos[0], pos[1] + bounce * 0.7, pos[2]];
       return () => {
         if (at < 6.45) return;
         studio.shadow(pos[0], pos[2], 1.5, 1.2, 0.42 * clamp(1 - pos[1] / 3), 0.03);
-        character(mul(move(...pos), rotY(yaw)), pose);
+        character(mul(move(...pos), rotY(yaw)), pose, clamp((at - 9.05) / 0.85));
       };
     };
     const worldCamera = (at: number): Camera => {
-      const meet = fit([0, 1.15, 0], [0.42, 0.2, 1], 1.55, 1.55, card, mcTan);
+      const meet = fit(wide ? [-0.55, 1.1, -0.7] : [-0.25, 1.15, -0.3], [0.42, 0.25, 1], wide ? 2.15 : 1.55, wide ? 1.8 : 1.65, card, mcTan);
       const gate = fit([0, 1.45, -10.5], [0.14, 0.31, 1], 2.5, 2.6, card, mcTan);
       const inside: Camera = { eye: [0.05, 1.75, -9.1], target: [0, 1.45, -12], tan: mcTan, shiftX: 0, shiftY: 0 };
       let cam = mixCamera(arrive, meet, span(at, 8, 10));

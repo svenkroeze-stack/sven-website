@@ -1,4 +1,5 @@
 import { MODE, Shape, hex, type Engine } from "./engine";
+import { createLife } from "./life";
 import { dot, move, mul, norm, rotY, size, type Camera, type Mat4, type V3 } from "./math";
 
 /** The block world: pixel textures, corner shading, sun shadows, water, trees, a cabin and a portal. */
@@ -10,17 +11,18 @@ export const SKY_TOP = hex(0x4f86e8);
 export const HAZE = hex(0xbcd8ff);
 export const PORTAL_Z = -12;
 
-const AIR = 0, GRASS = 1, DIRT = 2, STONE = 3, LOG = 4, LEAVES = 5, SAND = 6, WATER = 7, PLANKS = 8, OBSIDIAN = 9, COBBLE = 10, LAMP = 11, GLASS = 12;
-type Tex = "grassTop" | "grassSide" | "dirt" | "stone" | "logSide" | "logTop" | "leaves" | "sand" | "water" | "planks" | "obsidian" | "cobble" | "lamp" | "glass" | "flowerRed" | "flowerYellow" | "tuft";
+const AIR = 0, GRASS = 1, DIRT = 2, STONE = 3, LOG = 4, LEAVES = 5, SAND = 6, WATER = 7, PLANKS = 8, OBSIDIAN = 9, COBBLE = 10, LAMP = 11, GLASS = 12, SOIL = 13;
+type Tex = "grassTop" | "grassSide" | "dirt" | "stone" | "logSide" | "logTop" | "leaves" | "sand" | "water" | "planks" | "obsidian" | "cobble" | "lamp" | "glass" | "flowerRed" | "flowerYellow" | "tuft" | "soil" | "wheat" | "wool";
 const FACES: Record<number, [Tex, Tex, Tex]> = {
   [GRASS]: ["grassTop", "grassSide", "dirt"], [DIRT]: ["dirt", "dirt", "dirt"], [STONE]: ["stone", "stone", "stone"],
   [LOG]: ["logTop", "logSide", "logTop"], [LEAVES]: ["leaves", "leaves", "leaves"], [SAND]: ["sand", "sand", "sand"],
   [WATER]: ["water", "water", "water"], [PLANKS]: ["planks", "planks", "planks"], [OBSIDIAN]: ["obsidian", "obsidian", "obsidian"],
+  [SOIL]: ["soil", "dirt", "dirt"],
   [COBBLE]: ["cobble", "cobble", "cobble"], [LAMP]: ["lamp", "lamp", "lamp"], [GLASS]: ["glass", "glass", "glass"],
 };
 
 /** 16×16 textures, painted pixel by pixel. */
-function paint(kind: Tex) {
+export function paint(kind: Tex) {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 16;
   const g = canvas.getContext("2d")!;
@@ -52,6 +54,9 @@ function paint(kind: Tex) {
   if (kind === "glass") { g.fillStyle = "#cfeaf2"; g.fillRect(0, 0, 16, 1); g.fillRect(0, 15, 16, 1); g.fillRect(0, 0, 1, 16); g.fillRect(15, 0, 1, 16); for (let i = 3; i < 8; i++) { dot16(i, 11 - i, 0xffffff); dot16(i + 5, 15 - i, 0xe4f6fb); } }
   if (kind === "flowerRed" || kind === "flowerYellow") { for (let y = 8; y < 16; y++) dot16(7, y, 0x3f8a2a); dot16(6, 12, 0x4c9c34); dot16(8, 11, 0x4c9c34); const petal = kind === "flowerRed" ? 0xd8362b : 0xf6cf2f; for (const [x, y] of [[7, 5], [6, 6], [8, 6], [7, 7], [7, 4], [5, 6], [9, 6], [6, 5], [8, 5]]) dot16(x, y, petal); dot16(7, 6, kind === "flowerRed" ? 0x3a1210 : 0xc98a12); }
   if (kind === "tuft") for (let x = 1; x < 15; x += 1) { const h = 3 + Math.floor(random() * 7); const c = grass[Math.floor(random() * 4)]; if (random() > 0.25) for (let y = 16 - h; y < 16; y++) dot16(x, y, c, (y - 12) * -0.015); }
+  if (kind === "soil") for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) dot16(x, y, x % 4 === 0 ? 0x3d2717 : x % 4 === 2 ? 0x70492c : 0x5a3a22, (random() - 0.5) * 0.14);
+  if (kind === "wheat") for (let x = 1; x < 16; x += 2) { const top = 2 + Math.floor(random() * 4); for (let y = top; y < 16; y++) dot16(x, y, y < top + 5 ? 0xe3bd4a : 0x9aa83a, (random() - 0.5) * 0.15); if (x < 15) { dot16(x + 1, top + 1, 0xf2d878); dot16(x - 1, top + 3, 0xc99a2e); } }
+  if (kind === "wool") { noise([0xf2f0ea, 0xe6e3dc, 0xfbfaf6], 0.03); for (let i = 0; i < 16; i++) dot16(Math.floor(random() * 16), Math.floor(random() * 16), 0xd6d2c8); }
   return canvas;
 }
 
@@ -90,8 +95,26 @@ function build() {
     }
     for (let y = 0; y < tall; y++) set(x, base + y, z, LOG);
   };
-  const trees: [number, number, number][] = [[-7, -12, 5], [7, -16, 6], [-14, -17, 5], [14, -2, 5], [-17, 6, 6], [13, 10, 5], [-4, -22, 5], [3, -26, 6], [20, -14, 5], [-22, -6, 5], [-10, 14, 5], [4, 18, 6], [22, 3, 6], [-24, -22, 5], [17, -26, 5], [-6, 24, 5], [26, 18, 5]];
+  const trees: [number, number, number][] = [[-7, -12, 5], [13, -22, 6], [-14, -17, 5], [14, -2, 5], [-17, 6, 6], [13, 10, 5], [-4, -22, 5], [3, -26, 6], [20, -14, 5], [-22, -6, 5], [-10, 14, 5], [4, 18, 6], [22, 3, 6], [-24, -22, 5], [17, -26, 5], [-6, 24, 5], [26, 18, 5]];
   trees.forEach((t) => tree(...t));
+  // A bridge over the pond
+  for (let x = 3; x <= 15; x++) if (pond(x, -7)) set(x, -1, -7, PLANKS);
+  // A wheat field with a water channel
+  for (let x = 3; x <= 6; x++) for (let z = -1; z <= 2; z++) set(x, -1, z, x === 5 ? WATER : SOIL);
+  // A well
+  for (let x = -7; x <= -5; x++) for (let z = 0; z <= 2; z++) set(x, 0, z, x === -6 && z === 1 ? WATER : COBBLE);
+  // A watchtower behind the portal
+  for (let x = 4; x <= 8; x++) for (let z = -20; z <= -16; z++) {
+    const edgeX = x === 4 || x === 8, edgeZ = z === -20 || z === -16, corner = edgeX && edgeZ;
+    for (let y = 0; y < 6; y++) if (edgeX || edgeZ) set(x, y, z, corner ? LOG : COBBLE);
+    set(x, 6, z, PLANKS);
+    if (corner) { set(x, 7, z, LOG); set(x, 8, z, LOG); }
+    set(x, 9, z, PLANKS);
+    if (x > 4 && x < 8 && z > -20 && z < -16) set(x, 10, z, PLANKS);
+  }
+  for (const [x, y, z] of [[6, 0, -16], [6, 1, -16]]) set(x, y, z, AIR);
+  for (const [x, y, z] of [[6, 3, -16], [4, 3, -18]]) set(x, y, z, GLASS);
+  set(6, 8, -18, LAMP); set(6, 11, -18, LOG);
   // A small cabin
   for (let x = -14; x <= -8; x++) for (let z = -8; z <= -2; z++) {
     const edgeX = x === -14 || x === -8, edgeZ = z === -8 || z === -2;
@@ -153,10 +176,30 @@ function build() {
   // Flowers and long grass: two crossed pictures
   for (let x = -22; x < 22; x++) for (let z = -26; z < 20; z++) {
     const h = heightAt(x, z), r = hash(x * 3 + 1, z * 7 + 2);
-    if (r > 0.14 || get(x, h - 1, z) !== GRASS || get(x, h, z) !== AIR || (Math.abs(x) < 2 && z < 5)) continue;
+    if (r > 0.14 || get(x, h - 1, z) !== GRASS || get(x, h, z) !== AIR || (Math.abs(x) < 2 && z < 5) || (x >= -7 && x <= -2 && z >= -7 && z <= -2)) continue;
     const kind: Tex = r < 0.012 ? "flowerRed" : r < 0.026 ? "flowerYellow" : "tuft";
     const lit: V3 = blocksSun([x + 0.5, h + 0.4, z + 0.5]) ? [0.68, 0.72, 0.8] : [1.1, 1.08, 1];
     for (const d of [1, -1]) shape(kind).quad([[x + 0.15, h, z + 0.5 - 0.35 * d], [x + 0.85, h, z + 0.5 + 0.35 * d], [x + 0.85, h + 0.75, z + 0.5 + 0.35 * d], [x + 0.15, h + 0.75, z + 0.5 - 0.35 * d]], lit);
+  }
+  // Thin things that are not whole blocks: fences, rails, the well roof and the wheat
+  const plain = (kind: Tex, a: V3, b: V3) => {
+    const lit: V3 = blocksSun([(a[0] + b[0]) / 2, b[1] + 0.05, (a[2] + b[2]) / 2]) ? [0.66, 0.7, 0.78] : [1.06, 1.03, 0.96];
+    shape(kind).box(a, b, lit);
+  };
+  const fence = (x0: number, z0: number, x1: number, z1: number) => {
+    const long = Math.max(Math.abs(x1 - x0), Math.abs(z1 - z0)), steps = Math.round(long);
+    for (let i = 0; i <= steps; i++) { const x = x0 + ((x1 - x0) * i) / steps, z = z0 + ((z1 - z0) * i) / steps; plain("planks", [x - 0.09, 0, z - 0.09], [x + 0.09, 0.78, z + 0.09]); }
+    for (const y of [0.3, 0.58]) plain("planks", [Math.min(x0, x1) - 0.04, y, Math.min(z0, z1) - 0.04], [Math.max(x0, x1) + 0.04, y + 0.1, Math.max(z0, z1) + 0.04]);
+  };
+  fence(3, -1, 7, -1); fence(7, -1, 7, 3); fence(4, 3, 7, 3);
+  fence(5, -7, 13, -7); fence(5, -6, 13, -6);
+  for (const x of [-6.9, -5.1]) plain("logSide", [x - 0.09, 1, 0.91], [x + 0.09, 2.3, 1.09]);
+  plain("planks", [-7.15, 2.3, 0.1], [-4.85, 2.46, 1.9]);
+  plain("planks", [-6.8, 2.46, 0.45], [-5.2, 2.62, 1.55]);
+  // Railing around the top of the tower
+  for (const y of [7.55]) { plain("planks", [4.1, y, -15.14], [8.9, y + 0.1, -15.04]); plain("planks", [8.96, y, -19.9], [9.06, y + 0.1, -15.1]); }
+  for (let x = 3; x <= 6; x++) if (x !== 5) for (let z = -1; z <= 2; z++) for (const d of [0.3, 0.7]) {
+    shape("wheat").quad([[x + 0.08, 0, z + d], [x + 0.92, 0, z + d], [x + 0.92, 0.55 + hash(x, z) * 0.15, z + d], [x + 0.08, 0.55 + hash(x, z) * 0.15, z + d]], [1.08, 1.05, 0.95]);
   }
   return shapes;
 }
@@ -167,6 +210,8 @@ export function createMinecraft(engine: Engine) {
   const cube = engine.mesh(new Shape().box([-0.5, -0.5, -0.5], [0.5, 0.5, 0.5]));
   const portal = engine.mesh(new Shape().quad([[-1, 0, PORTAL_Z + 0.5], [1, 0, PORTAL_Z + 0.5], [1, 3, PORTAL_Z + 0.5], [-1, 3, PORTAL_Z + 0.5]]));
   const soft = engine.mesh(new Shape().quad([[-0.5, 0, 0.5], [0.5, 0, 0.5], [0.5, 0, -0.5], [-0.5, 0, -0.5]]));
+
+  const life = createLife(engine);
 
   /** Draws the whole world. `actors` draws whoever is standing in it. */
   return (camera: Camera, viewProjection: Mat4, time: number, actors: () => void) => {
@@ -185,6 +230,7 @@ export function createMinecraft(engine: Engine) {
       if (part.kind === "water" || part.kind === "glass") continue;
       engine.draw(part.mesh, part.texture, { mode: MODE.flat });
     }
+    life(time, soft);
     actors();
     for (const part of parts) {
       if (part.kind === "water") engine.draw(part.mesh, part.texture, { mode: MODE.water, tint: [1, 1, 1, 0.82], blend: true });

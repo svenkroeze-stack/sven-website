@@ -1,5 +1,5 @@
 import { MODE, Shape, WHITE, type Engine, type UV } from "./engine";
-import { mul, move, rotX, rotY, rotZ, size, type Mat4, type V3 } from "./math";
+import { clamp, mul, move, rotX, rotY, rotZ, size, type Mat4, type V3 } from "./math";
 
 /** Sven's character, built in 3D from his 64×64 Minecraft skin file. */
 export type Pose = {
@@ -55,6 +55,20 @@ function skinBox(shape: Shape, from: V3, w: number, h: number, d: number, u: num
   face([[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], u + d + w, v, w, d); // bottom
 }
 
+/** Diamond armour: a 16×16 plate with a darker rim and a few glints. */
+function plate() {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 16;
+  const g = canvas.getContext("2d")!;
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const rim = x === 0 || y === 0 || x === 15 || y === 15;
+    const n = (x * 7 + y * 13 + ((x * y) % 5)) % 6;
+    g.fillStyle = rim ? "#1f8f93" : n === 0 ? "#b9fbf4" : n < 3 ? "#4fd8d3" : "#37c4c4";
+    g.fillRect(x, y, 1, 1);
+  }
+  return canvas;
+}
+
 export function createCharacter(engine: Engine) {
   const part = (from: V3, w: number, h: number, d: number, base: [number, number], over: [number, number], grow: number) => {
     const s = new Shape();
@@ -69,13 +83,30 @@ export function createCharacter(engine: Engine) {
   const legR = part([-2, -12, -2], 4, 12, 4, [0, 16], [0, 32], 0.22);
   const legL = part([-2, -12, -2], 4, 12, 4, [16, 48], [0, 48], 0.22);
 
+  const armour = engine.texture(plate(), true);
+  const piece = (a: V3, b: V3) => ({ mesh: engine.mesh(new Shape().box(a, b)), middle: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2] as V3 });
+  const chest = piece([-4.55, 2.6, -2.65], [4.55, 12.55, 2.65]);
+  const shoulder = piece([-2.65, -2.4, -2.65], [2.65, 2.65, 2.65]);
+  const thighs = [piece([-2.42, -6, -2.42], [2.42, 0.3, 2.42]), piece([-2.38, -6, -2.38], [2.38, 0.28, 2.38])];
+  const boots = [piece([-2.62, -12.08, -2.62], [2.62, -8, 2.62]), piece([-2.58, -12.06, -2.58], [2.58, -8.02, 2.58])];
+  const bar = (a: V3, b: V3) => engine.mesh(new Shape().box(a, b));
+  const sword: [ReturnType<typeof bar>, V3][] = [
+    [bar([-0.55, -0.55, -2.6], [0.55, 0.55, 2]), [0.42, 0.28, 0.14]],
+    [bar([-0.75, -0.75, -3.6], [0.75, 0.75, -2.6]), [0.12, 0.5, 0.52]],
+    [bar([-0.7, -3.2, 2], [0.7, 3.2, 3.3]), [0.12, 0.5, 0.52]],
+    [bar([-0.4, -1.25, 3.3], [0.4, 1.25, 13.5]), [0.36, 0.86, 0.84]],
+    [bar([-0.46, -0.3, 3.3], [0.46, 0.3, 13]), [0.74, 0.99, 0.96]],
+    [bar([-0.4, -0.75, 13.5], [0.4, 0.75, 14.7]), [0.36, 0.86, 0.84]],
+    [bar([-0.4, -0.32, 14.7], [0.4, 0.32, 15.7]), [0.74, 0.99, 0.96]],
+  ];
+
   let skin: WebGLTexture | null = null;
   const image = new window.Image();
   image.onload = () => { skin = engine.texture(image, true, false); };
   image.src = "/images/skin64.png";
 
-  /** `place` moves the whole character; he is 2 units tall with his feet at 0. */
-  return (place: Mat4, pose: Pose) => {
+  /** `place` moves the whole character; he is 2 units tall with his feet at 0. `gear` 0 to 1 puts on armour and a sword. */
+  return (place: Mat4, pose: Pose, gear = 0) => {
     if (!skin) return;
     const root = mul(place, size(1 / 16));
     const upper = mul(root, move(0, 12, 0), rotX(pose.body), move(0, -12, 0));
@@ -86,5 +117,24 @@ export function createCharacter(engine: Engine) {
     put(armL, mul(upper, move(6, 22, 0), rotZ(pose.armL[1]), rotX(pose.armL[0])));
     put(legR, mul(root, move(-2, 12, 0), rotX(pose.legR)));
     put(legL, mul(root, move(2, 12, 0), rotX(pose.legL)));
+    if (gear <= 0) return;
+    /** Each piece pops on a moment after the one before. */
+    const wear = (p: typeof chest, model: Mat4, after: number) => {
+      const k = clamp((gear - after) / 0.3);
+      if (k <= 0) return;
+      const s = 1 + (1 - k) * 0.9;
+      const glow = 1 + (1 - k) * 1.2;
+      engine.draw(p.mesh, armour, { model: mul(model, move(...p.middle), size(s), move(-p.middle[0], -p.middle[1], -p.middle[2])), mode: MODE.lit, tint: [glow, glow, glow, 1] });
+    };
+    wear(boots[0], mul(root, move(-2, 12, 0), rotX(pose.legR)), 0);
+    wear(boots[1], mul(root, move(2, 12, 0), rotX(pose.legL)), 0);
+    wear(thighs[0], mul(root, move(-2, 12, 0), rotX(pose.legR)), 0.15);
+    wear(thighs[1], mul(root, move(2, 12, 0), rotX(pose.legL)), 0.15);
+    wear(chest, mul(upper, move(0, 12, 0)), 0.3);
+    const right = mul(upper, move(-6, 22, 0), rotZ(pose.armR[1]), rotX(pose.armR[0]));
+    wear(shoulder, right, 0.45);
+    wear(shoulder, mul(upper, move(6, 22, 0), rotZ(pose.armL[1]), rotX(pose.armL[0])), 0.45);
+    const drawn = clamp((gear - 0.6) / 0.4);
+    if (drawn > 0) for (const [mesh, color] of sword) engine.draw(mesh, null, { model: mul(right, move(-0.2, -9, 0.4), rotX(-0.5), size(drawn)), mode: MODE.lit, tint: [color[0], color[1], color[2], 1] });
   };
 }
