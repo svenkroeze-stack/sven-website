@@ -55,18 +55,28 @@ function skinBox(shape: Shape, from: V3, w: number, h: number, d: number, u: num
   face([[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], u + d + w, v, w, d); // bottom
 }
 
-/** Diamond armour: a 16×16 plate with a darker rim and a few glints. */
+/** Netherite: dark plates with a lighter edge and a few worn highlights. */
 function plate() {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 16;
   const g = canvas.getContext("2d")!;
   for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
     const rim = x === 0 || y === 0 || x === 15 || y === 15;
-    const n = (x * 7 + y * 13 + ((x * y) % 5)) % 6;
-    g.fillStyle = rim ? "#1f8f93" : n === 0 ? "#b9fbf4" : n < 3 ? "#4fd8d3" : "#37c4c4";
+    const n = (x * 7 + y * 13 + ((x * y) % 5)) % 7;
+    g.fillStyle = rim ? "#2b2629" : n === 0 ? "#7b7378" : n < 3 ? "#575055" : n < 5 ? "#4a4448" : "#3f3a3d";
     g.fillRect(x, y, 1, 1);
   }
   return canvas;
+}
+
+/** The twelve edges of a box, for the wireframe view. */
+function edges(from: V3, w: number, h: number, d: number, grow: number) {
+  const [x0, y0, z0] = [from[0] - grow, from[1] - grow, from[2] - grow];
+  const [x1, y1, z1] = [from[0] + w + grow, from[1] + h + grow, from[2] + d + grow];
+  const s = new Shape();
+  const c: V3[] = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]];
+  for (const [a, b] of [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0, 4], [1, 5], [2, 6], [3, 7]]) for (const i of [a, b]) s.vertex(c[i], [0, 1, 0], [0.5, 0.5], WHITE);
+  return s;
 }
 
 export function createCharacter(engine: Engine) {
@@ -82,22 +92,33 @@ export function createCharacter(engine: Engine) {
   const armL = part([-2, -10, -2], 4, 12, 4, [32, 48], [48, 48], 0.25);
   const legR = part([-2, -12, -2], 4, 12, 4, [0, 16], [0, 32], 0.22);
   const legL = part([-2, -12, -2], 4, 12, 4, [16, 48], [0, 48], 0.22);
+  const wires = {
+    head: engine.mesh(edges([-4, 0, -4], 8, 8, 8, 0.6), true), body: engine.mesh(edges([-4, 0, -2], 8, 12, 4, 0.4), true),
+    arm: engine.mesh(edges([-2, -10, -2], 4, 12, 4, 0.4), true), leg: engine.mesh(edges([-2, -12, -2], 4, 12, 4, 0.4), true),
+  };
 
   const armour = engine.texture(plate(), true);
-  const piece = (a: V3, b: V3) => ({ mesh: engine.mesh(new Shape().box(a, b)), middle: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2] as V3 });
+  const bar = (a: V3, b: V3) => engine.mesh(new Shape().box(a, b));
+  const piece = (a: V3, b: V3) => ({ mesh: bar(a, b), middle: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2] as V3 });
+  type Piece = ReturnType<typeof piece>;
+  const helmet = [
+    piece([-4.7, 6.9, -4.7], [4.7, 8.8, 4.7]), piece([-4.7, 0.4, -4.7], [4.7, 6.9, -3.8]),
+    piece([-4.7, 0.4, -4.7], [-3.8, 6.9, 4.7]), piece([3.8, 0.4, -4.7], [4.7, 6.9, 4.7]), piece([-4.7, 5.5, 3.8], [4.7, 6.9, 4.7]),
+    piece([-4.7, 0.4, 3.8], [-3.3, 5.5, 4.7]), piece([3.3, 0.4, 3.8], [4.7, 5.5, 4.7]),
+  ];
   const chest = piece([-4.55, 2.6, -2.65], [4.55, 12.55, 2.65]);
   const shoulder = piece([-2.65, -2.4, -2.65], [2.65, 2.65, 2.65]);
+  const bracer = piece([-2.6, -10.2, -2.6], [2.6, -6.4, 2.6]);
   const thighs = [piece([-2.42, -6, -2.42], [2.42, 0.3, 2.42]), piece([-2.38, -6, -2.38], [2.38, 0.28, 2.38])];
   const boots = [piece([-2.62, -12.08, -2.62], [2.62, -8, 2.62]), piece([-2.58, -12.06, -2.58], [2.58, -8.02, 2.58])];
-  const bar = (a: V3, b: V3) => engine.mesh(new Shape().box(a, b));
   const sword: [ReturnType<typeof bar>, V3][] = [
-    [bar([-0.55, -0.55, -2.6], [0.55, 0.55, 2]), [0.42, 0.28, 0.14]],
-    [bar([-0.75, -0.75, -3.6], [0.75, 0.75, -2.6]), [0.12, 0.5, 0.52]],
-    [bar([-0.7, -3.2, 2], [0.7, 3.2, 3.3]), [0.12, 0.5, 0.52]],
-    [bar([-0.4, -1.25, 3.3], [0.4, 1.25, 13.5]), [0.36, 0.86, 0.84]],
-    [bar([-0.46, -0.3, 3.3], [0.46, 0.3, 13]), [0.74, 0.99, 0.96]],
-    [bar([-0.4, -0.75, 13.5], [0.4, 0.75, 14.7]), [0.36, 0.86, 0.84]],
-    [bar([-0.4, -0.32, 14.7], [0.4, 0.32, 15.7]), [0.74, 0.99, 0.96]],
+    [bar([-0.55, -0.55, -2.6], [0.55, 0.55, 2]), [0.3, 0.22, 0.16]],
+    [bar([-0.75, -0.75, -3.6], [0.75, 0.75, -2.6]), [0.17, 0.15, 0.18]],
+    [bar([-0.7, -3.2, 2], [0.7, 3.2, 3.3]), [0.2, 0.18, 0.21]],
+    [bar([-0.4, -1.25, 3.3], [0.4, 1.25, 13.5]), [0.27, 0.25, 0.29]],
+    [bar([-0.46, -0.3, 3.3], [0.46, 0.3, 13]), [0.46, 0.43, 0.49]],
+    [bar([-0.4, -0.75, 13.5], [0.4, 0.75, 14.7]), [0.27, 0.25, 0.29]],
+    [bar([-0.4, -0.32, 14.7], [0.4, 0.32, 15.7]), [0.46, 0.43, 0.49]],
   ];
 
   let skin: WebGLTexture | null = null;
@@ -105,36 +126,47 @@ export function createCharacter(engine: Engine) {
   image.onload = () => { skin = engine.texture(image, true, false); };
   image.src = "/images/skin64.png";
 
-  /** `place` moves the whole character; he is 2 units tall with his feet at 0. `gear` 0 to 1 puts on armour and a sword. */
-  return (place: Mat4, pose: Pose, gear = 0) => {
+  /**
+   * `place` moves the whole character; he is 2 units tall with his feet at 0.
+   * `gear` 0 to 1 puts on the full netherite set and a sword; `wire` 0 to 1 shows the model's edges.
+   */
+  return (place: Mat4, pose: Pose, gear = 0, wire = 0) => {
     if (!skin) return;
     const root = mul(place, size(1 / 16));
     const upper = mul(root, move(0, 12, 0), rotX(pose.body), move(0, -12, 0));
     const put = (mesh: typeof head, model: Mat4) => engine.draw(mesh, skin, { model, mode: MODE.lit, tint: [1.04, 1.04, 1.04, 1] });
-    put(body, mul(upper, move(0, 12, 0)));
-    put(head, mul(upper, move(0, 24, 0), rotY(pose.head[1]), rotX(pose.head[0])));
-    put(armR, mul(upper, move(-6, 22, 0), rotZ(pose.armR[1]), rotX(pose.armR[0])));
-    put(armL, mul(upper, move(6, 22, 0), rotZ(pose.armL[1]), rotX(pose.armL[0])));
-    put(legR, mul(root, move(-2, 12, 0), rotX(pose.legR)));
-    put(legL, mul(root, move(2, 12, 0), rotX(pose.legL)));
-    if (gear <= 0) return;
-    /** Each piece pops on a moment after the one before. */
-    const wear = (p: typeof chest, model: Mat4, after: number) => {
-      const k = clamp((gear - after) / 0.3);
-      if (k <= 0) return;
-      const s = 1 + (1 - k) * 0.9;
-      const glow = 1 + (1 - k) * 1.2;
-      engine.draw(p.mesh, armour, { model: mul(model, move(...p.middle), size(s), move(-p.middle[0], -p.middle[1], -p.middle[2])), mode: MODE.lit, tint: [glow, glow, glow, 1] });
+    const parts = {
+      body: mul(upper, move(0, 12, 0)),
+      head: mul(upper, move(0, 24, 0), rotY(pose.head[1]), rotX(pose.head[0])),
+      right: mul(upper, move(-6, 22, 0), rotZ(pose.armR[1]), rotX(pose.armR[0])),
+      left: mul(upper, move(6, 22, 0), rotZ(pose.armL[1]), rotX(pose.armL[0])),
+      legR: mul(root, move(-2, 12, 0), rotX(pose.legR)),
+      legL: mul(root, move(2, 12, 0), rotX(pose.legL)),
     };
-    wear(boots[0], mul(root, move(-2, 12, 0), rotX(pose.legR)), 0);
-    wear(boots[1], mul(root, move(2, 12, 0), rotX(pose.legL)), 0);
-    wear(thighs[0], mul(root, move(-2, 12, 0), rotX(pose.legR)), 0.15);
-    wear(thighs[1], mul(root, move(2, 12, 0), rotX(pose.legL)), 0.15);
-    wear(chest, mul(upper, move(0, 12, 0)), 0.3);
-    const right = mul(upper, move(-6, 22, 0), rotZ(pose.armR[1]), rotX(pose.armR[0]));
-    wear(shoulder, right, 0.45);
-    wear(shoulder, mul(upper, move(6, 22, 0), rotZ(pose.armL[1]), rotX(pose.armL[0])), 0.45);
-    const drawn = clamp((gear - 0.6) / 0.4);
-    if (drawn > 0) for (const [mesh, color] of sword) engine.draw(mesh, null, { model: mul(right, move(-0.2, -9, 0.4), rotX(-0.5), size(drawn)), mode: MODE.lit, tint: [color[0], color[1], color[2], 1] });
+    put(body, parts.body); put(head, parts.head); put(armR, parts.right); put(armL, parts.left); put(legR, parts.legR); put(legL, parts.legL);
+    /** Each piece pops on a moment after the one before, with a purple shimmer on top. */
+    const shimmer = 0.06 + 0.05 * Math.sin(performance.now() / 420);
+    const wear = (p: Piece, model: Mat4, after: number) => {
+      const k = clamp((gear - after) / 0.25);
+      if (k <= 0) return;
+      const s = 1 + (1 - k) * 0.9, glow = 1 + (1 - k) * 1.2;
+      const around = (grow: number) => mul(model, move(...p.middle), size(s * grow), move(-p.middle[0], -p.middle[1], -p.middle[2]));
+      engine.draw(p.mesh, armour, { model: around(1), mode: MODE.lit, tint: [glow, glow, glow, 1] });
+      if (k >= 1) engine.draw(p.mesh, null, { model: around(1.012), mode: MODE.flat, tint: [0.7, 0.45, 1, shimmer], blend: true });
+    };
+    if (gear > 0) {
+      wear(boots[0], parts.legR, 0); wear(boots[1], parts.legL, 0);
+      wear(thighs[0], parts.legR, 0.1); wear(thighs[1], parts.legL, 0.1);
+      wear(chest, parts.body, 0.22);
+      wear(shoulder, parts.right, 0.34); wear(shoulder, parts.left, 0.34);
+      wear(bracer, parts.right, 0.42); wear(bracer, parts.left, 0.42);
+      helmet.forEach((p) => wear(p, parts.head, 0.52));
+      const drawn = clamp((gear - 0.68) / 0.32);
+      if (drawn > 0) for (const [mesh, color] of sword) engine.draw(mesh, null, { model: mul(parts.right, move(-0.2, -9, 0.4), rotX(-0.5), size(drawn)), mode: MODE.lit, tint: [color[0], color[1], color[2], 1] });
+    }
+    if (wire > 0) {
+      const line = (mesh: typeof head, model: Mat4) => engine.draw(mesh, null, { model, mode: MODE.flat, tint: [1, 0.56, 0.12, wire], blend: true });
+      line(wires.body, parts.body); line(wires.head, parts.head); line(wires.arm, parts.right); line(wires.arm, parts.left); line(wires.leg, parts.legR); line(wires.leg, parts.legL);
+    }
   };
 }

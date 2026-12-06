@@ -1,6 +1,6 @@
 "use client";
 
-import { Box, Gamepad2, Info, Laptop, Pause, Play, Printer, Sparkles, User, Video, Zap } from "lucide-react";
+import { Box, Gamepad2, Info, Laptop, Pause, Play, Printer, RotateCcw, Settings, Sparkles, User, Video, X, Zap } from "lucide-react";
 import Image from "next/image";
 import type * as React from "react";
 import { useEffect, useRef, useState } from "react";
@@ -25,16 +25,68 @@ function Text({ card }: { card: Card }) {
   );
 }
 
+/** Speed, picture quality and text cards. Shown at the start and at the end. */
+function Menu({ speed, setSpeed, sharp, setSharp, cards, setCards, close }: {
+  speed: number; setSpeed: (v: number) => void; sharp: boolean; setSharp: (v: boolean) => void; cards: boolean; setCards: (v: boolean) => void; close: () => void;
+}) {
+  return (
+    <div className="menu" role="dialog" aria-label="Settings">
+      <div className="menu-head"><h2>Settings</h2><button type="button" onClick={close} aria-label="Close settings"><X className="size-4" /></button></div>
+      <label className="menu-row">
+        <span>Speed <b>{speed.toFixed(2).replace(/0$/, "")}×</b></span>
+        <input type="range" min={0.25} max={3} step={0.05} value={speed} onChange={(e: { target: { value: string } }) => setSpeed(Number(e.target.value))} />
+        <small>You can also scroll the mouse wheel while the story plays.</small>
+      </label>
+      <div className="menu-row">
+        <span>Picture</span>
+        <div className="menu-choice">
+          <button type="button" aria-pressed={sharp} onClick={() => setSharp(true)}>Sharp</button>
+          <button type="button" aria-pressed={!sharp} onClick={() => setSharp(false)}>Faster</button>
+        </div>
+        <small>Faster draws fewer pixels. Try it if the story stutters.</small>
+      </div>
+      <label className="menu-row menu-check">
+        <input type="checkbox" checked={cards} onChange={(e: { target: { checked: boolean } }) => setCards(e.target.checked)} />
+        <span>Show the text next to each part</span>
+      </label>
+    </div>
+  );
+}
+
 /** The whole opening: your character, the MacBook, the block world, the portal and what comes after. */
 export function Stage() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [still, setStill] = useState(false);
   const [ready, setReady] = useState(false);
-  const { time, playing, toggle, goTo } = useStory(!still);
-  const live = useRef({ time: 0, drag: 0, jumpedAt: -10 });
+  const { time, playing, toggle, goTo, speed, setSpeed } = useStory(!still);
+  const live = useRef({ time: 0, drag: 0, jumpedAt: -10, quality: 2 });
+  const [menu, setMenu] = useState(false);
+  const [sharp, setSharp] = useState(true);
+  const [cards, setCards] = useState(true);
+  const [toast, setToast] = useState(false);
+  const firstSpeed = useRef(true);
   const dragFrom = useRef<{ x: number; drag: number; moved: boolean } | null>(null);
   const chapter = chapterAt(time);
   live.current.time = time;
+  live.current.quality = sharp ? 2 : 1;
+
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("sven-prefs") ?? "{}");
+      if (typeof saved.sharp === "boolean") setSharp(saved.sharp);
+      if (typeof saved.cards === "boolean") setCards(saved.cards);
+    } catch { /* private window */ }
+  }, []);
+  useEffect(() => {
+    try { localStorage.setItem("sven-prefs", JSON.stringify({ sharp, cards })); } catch { /* private window */ }
+  }, [sharp, cards]);
+  // A small speed label shows up while the wheel changes the speed
+  useEffect(() => {
+    if (firstSpeed.current) { firstSpeed.current = false; return; }
+    setToast(true);
+    const id = setTimeout(() => setToast(false), 1100);
+    return () => clearTimeout(id);
+  }, [speed]);
 
   // Looking around by dragging lasts until the next chapter.
   useEffect(() => { live.current.drag = 0; }, [chapter]);
@@ -79,6 +131,8 @@ export function Stage() {
   const next = CHAPTERS[chapter + 1];
   const showCard = current.card && (!next || time < next.lead + 0.25) && time >= current.time - 0.05;
   const inWorld = time >= 8 && time < 20.5;
+  const ended = time >= END - 0.05 && !playing;
+  const menuProps = { speed, setSpeed, sharp, setSharp, cards, setCards, close: () => setMenu(false) };
 
   return (
     <section id="motion-stage" aria-label="My world" className={`stage ${inWorld ? "in-world" : ""}`}>
@@ -106,7 +160,7 @@ export function Stage() {
       />
 
       {Object.entries(story).map(([key, card]) => {
-        const on = Boolean(showCard) && current.card === key;
+        const on = cards && Boolean(showCard) && current.card === key;
         return (
           <article key={key} className={on ? "card card-on" : "card"} aria-hidden={!on}>
             <Text card={card} />
@@ -114,12 +168,21 @@ export function Stage() {
         );
       })}
 
+      {toast && <p className="speed" aria-live="polite">{speed.toFixed(2).replace(/0$/, "")}×</p>}
+
       {!started && !playing ? (
-        <button type="button" onClick={toggle} className="start">
-          <Play className="size-4" fill="currentColor" />Play
-        </button>
+        <div className="start-row">
+          <button type="button" onClick={toggle} className="start"><Play className="size-4" fill="currentColor" />Play</button>
+          <button type="button" className="gear" onClick={() => setMenu((v) => !v)} aria-label="Settings" aria-expanded={menu}><Settings className="size-5" /></button>
+        </div>
       ) : (
         <div className="controls">
+          {ended && !menu && (
+            <div className="end">
+              <button type="button" onClick={() => { goTo(0); setTimeout(toggle, 1300); }}><RotateCcw className="size-4" />Watch again</button>
+              <button type="button" onClick={() => setMenu(true)}><Settings className="size-4" />Settings</button>
+            </div>
+          )}
           <p aria-live="polite">{current.name}</p>
           <div className="bar">
             <button type="button" onClick={toggle} aria-label={playing ? "Pause" : "Play"} className="playpause">
@@ -140,6 +203,7 @@ export function Stage() {
           <div className="progress"><span style={{ width: `${(time / END) * 100}%` }} /></div>
         </div>
       )}
+      {menu && (!started || ended) && <Menu {...menuProps} />}
     </section>
   );
 }

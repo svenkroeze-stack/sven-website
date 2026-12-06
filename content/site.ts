@@ -2,8 +2,8 @@
 
 export const site = {
   name: "Sven",
-  title: "Sven | Minecraft, AI, 3D modelling, 3D printing and YouTube",
-  description: "Sven is a student who plays Minecraft on a MacBook, builds with AI, models in 3D, prints on a Bambu Lab and makes videos.",
+  title: "Sven | Minecraft, AI, 3D modelling and YouTube",
+  description: "Sven is a student who plays Minecraft on a MacBook, builds with AI, edits 3D Minecraft models in Blender and wants to start an economics channel on YouTube.",
   url: "https://vibe-site.svenkroeze.workers.dev",
   locale: "en_US",
 };
@@ -31,9 +31,9 @@ export const story: Record<"minecraft" | "portal" | "ai" | "modelling" | "printi
   minecraft: { title: "Minecraft", text: "Survival, PvP and redstone, all on a MacBook. The FPS is low. I play anyway." },
   portal: { title: "Through the portal", text: "Next stop: the things I make outside the game." },
   ai: { title: "AI with Claude", text: "I use Claude to build websites, work on code, get help with Minecraft redstone and with school work." },
-  modelling: { title: "3D modelling", text: "Making models and graphics in Blender." },
-  printing: { title: "3D printing", text: "Then the models become real on a Bambu Lab printer." },
-  youtube: { title: "YouTube", text: "Making videos, plus the graphics that go with them." },
+  modelling: { title: "3D modelling", text: "I edit 3D Minecraft models in Blender for my YouTube videos." },
+  printing: { title: "3D printing", text: "I don't own a printer yet. My dream is a Bambu Lab A1 with an AMS, so I can print my models in colour." },
+  youtube: { title: "YouTube", text: "My dream is an economics channel. So far my MacBook and AI limits have held me back, but I'm getting there." },
 };
 
 export const about = {
@@ -44,9 +44,5 @@ export const about = {
 /** Add real projects here. The section appears as soon as there is at least one. */
 export const projects: { title: string; text: string; image: string; alt: string; href?: string }[] = [];
 
-/** Paste a full URL into `href`. Links without one stay hidden. */
-export const socials = [
-  { label: "YouTube", href: "" },
-  { label: "Discord", href: "" },
-  { label: "Instagram", href: "" },
-];
+/** Discord has no public link to a username, so it is shown as text with a copy button. */
+export const discord = "sven_06688";

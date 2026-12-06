@@ -12,7 +12,7 @@ export const HAZE = hex(0xbcd8ff);
 export const PORTAL_Z = -12;
 
 const AIR = 0, GRASS = 1, DIRT = 2, STONE = 3, LOG = 4, LEAVES = 5, SAND = 6, WATER = 7, PLANKS = 8, OBSIDIAN = 9, COBBLE = 10, LAMP = 11, GLASS = 12, SOIL = 13;
-type Tex = "grassTop" | "grassSide" | "dirt" | "stone" | "logSide" | "logTop" | "leaves" | "sand" | "water" | "planks" | "obsidian" | "cobble" | "lamp" | "glass" | "flowerRed" | "flowerYellow" | "tuft" | "soil" | "wheat" | "wool";
+type Tex = "grassTop" | "grassSide" | "dirt" | "stone" | "logSide" | "logTop" | "leaves" | "sand" | "water" | "planks" | "obsidian" | "cobble" | "lamp" | "glass" | "flowerRed" | "flowerYellow" | "tuft" | "soil" | "wheat" | "wool" | "tnt" | "slime";
 const FACES: Record<number, [Tex, Tex, Tex]> = {
   [GRASS]: ["grassTop", "grassSide", "dirt"], [DIRT]: ["dirt", "dirt", "dirt"], [STONE]: ["stone", "stone", "stone"],
   [LOG]: ["logTop", "logSide", "logTop"], [LEAVES]: ["leaves", "leaves", "leaves"], [SAND]: ["sand", "sand", "sand"],
@@ -57,6 +57,12 @@ export function paint(kind: Tex) {
   if (kind === "soil") for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) dot16(x, y, x % 4 === 0 ? 0x3d2717 : x % 4 === 2 ? 0x70492c : 0x5a3a22, (random() - 0.5) * 0.14);
   if (kind === "wheat") for (let x = 1; x < 16; x += 2) { const top = 2 + Math.floor(random() * 4); for (let y = top; y < 16; y++) dot16(x, y, y < top + 5 ? 0xe3bd4a : 0x9aa83a, (random() - 0.5) * 0.15); if (x < 15) { dot16(x + 1, top + 1, 0xf2d878); dot16(x - 1, top + 3, 0xc99a2e); } }
   if (kind === "wool") { noise([0xf2f0ea, 0xe6e3dc, 0xfbfaf6], 0.03); for (let i = 0; i < 16; i++) dot16(Math.floor(random() * 16), Math.floor(random() * 16), 0xd6d2c8); }
+  if (kind === "tnt") {
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) dot16(x, y, y >= 5 && y <= 10 ? 0xe9e1d2 : 0xc9301f, (random() - 0.5) * 0.08);
+    for (let x = 0; x < 16; x++) { dot16(x, 4, 0x8f2214); dot16(x, 11, 0x8f2214); }
+    for (const [x, y] of [[2, 6], [3, 6], [4, 6], [3, 7], [3, 8], [3, 9], [6, 6], [6, 7], [6, 8], [6, 9], [7, 7], [8, 8], [9, 6], [9, 7], [9, 8], [9, 9], [11, 6], [12, 6], [13, 6], [12, 7], [12, 8], [12, 9]]) dot16(x, y, 0x3b2a2a);
+  }
+  if (kind === "slime") { noise([0x7cd35c, 0x72c853, 0x86de65], 0.04); for (let i = 0; i < 16; i++) { dot16(i, 0, 0x4e9a38); dot16(i, 15, 0x4e9a38); dot16(0, i, 0x4e9a38); dot16(15, i, 0x4e9a38); } }
   return canvas;
 }
 
@@ -115,6 +121,15 @@ function build() {
   for (const [x, y, z] of [[6, 0, -16], [6, 1, -16]]) set(x, y, z, AIR);
   for (const [x, y, z] of [[6, 3, -16], [4, 3, -18]]) set(x, y, z, GLASS);
   set(6, 8, -18, LAMP); set(6, 11, -18, LOG);
+  // A cave in a small hill, with the machine inside
+  for (let x = -7; x <= -2; x++) for (let z = -9; z <= -2; z++) {
+    const wall = x === -7 || x === -2 || z === -9;
+    set(x, -1, z, STONE);
+    for (let y = 0; y < 3; y++) set(x, y, z, wall ? STONE : AIR);
+    set(x, 3, z, STONE);
+    if (x > -7 && x < -2 && z > -9 && z < -3) { set(x, 4, z, GRASS); if (x > -6 && x < -3 && z > -8) set(x, 5, z, GRASS); }
+  }
+  set(-6, 1, -9, LAMP); set(-3, 1, -9, LAMP); set(-7, 2, -5, LAMP); set(-2, 2, -5, LAMP);
   // A small cabin
   for (let x = -14; x <= -8; x++) for (let z = -8; z <= -2; z++) {
     const edgeX = x === -14 || x === -8, edgeZ = z === -8 || z === -2;
@@ -167,7 +182,9 @@ function build() {
         const shade = facing <= 0 ? 1 : blocksSun(probe);
         const direct = Math.max(facing, 0) * (1 - shade);
         const sky = 0.56 + 0.1 * n[1];
-        const light: V3 = block === LAMP ? [1.25, 1.2, 1.1] : [(sky + direct * 0.62) * corner, (sky * 1.03 + direct * 0.57) * corner, (sky * 1.15 + direct * 0.44) * corner];
+        const inCave = x + n[0] >= -6 && x + n[0] <= -3 && z + n[2] >= -8 && z + n[2] <= -2 && y + n[1] >= 0 && y + n[1] <= 2 && !(z + n[2] === -2 && y + n[1] >= 0);
+        const gloom = inCave || (x + n[0] >= -6 && x + n[0] <= -3 && z + n[2] >= -8 && z + n[2] <= -3 && y + n[1] === 0 && n[1] === 1) ? 0.5 : 1;
+        const light: V3 = block === LAMP ? [1.25, 1.2, 1.1] : [(sky + direct * 0.62) * corner * gloom, (sky * 1.03 + direct * 0.57) * corner * gloom, (sky * 1.15 + direct * 0.44) * corner * gloom];
         colors.push(light);
       }
       shape(FACES[block][which]).quad(points, colors, undefined, n);
@@ -176,7 +193,7 @@ function build() {
   // Flowers and long grass: two crossed pictures
   for (let x = -22; x < 22; x++) for (let z = -26; z < 20; z++) {
     const h = heightAt(x, z), r = hash(x * 3 + 1, z * 7 + 2);
-    if (r > 0.14 || get(x, h - 1, z) !== GRASS || get(x, h, z) !== AIR || (Math.abs(x) < 2 && z < 5) || (x >= -7 && x <= -2 && z >= -7 && z <= -2)) continue;
+    if (r > 0.14 || get(x, h - 1, z) !== GRASS || get(x, h, z) !== AIR || (Math.abs(x) < 2 && z < 5) || (x >= -8 && x <= -1 && z >= -10 && z <= -1)) continue;
     const kind: Tex = r < 0.012 ? "flowerRed" : r < 0.026 ? "flowerYellow" : "tuft";
     const lit: V3 = blocksSun([x + 0.5, h + 0.4, z + 0.5]) ? [0.68, 0.72, 0.8] : [1.1, 1.08, 1];
     for (const d of [1, -1]) shape(kind).quad([[x + 0.15, h, z + 0.5 - 0.35 * d], [x + 0.85, h, z + 0.5 + 0.35 * d], [x + 0.85, h + 0.75, z + 0.5 + 0.35 * d], [x + 0.15, h + 0.75, z + 0.5 - 0.35 * d]], lit);

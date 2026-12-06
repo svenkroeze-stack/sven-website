@@ -1,14 +1,14 @@
-import { blend, createCharacter, leap, stand, walk, wave, type Pose } from "./character";
+import { blend, createCharacter, stand, walk, wave, type Pose } from "./character";
 import { createEngine } from "./engine";
 import { createMinecraft } from "./minecraft";
-import { clamp, mix, mix3, mixCamera, move, mul, norm, rotX, rotY, rotZ, size, span, viewProjection, type Camera, type V3 } from "./math";
+import { clamp, mix, mix3, mixCamera, move, mul, norm, rotY, rotZ, size, span, viewProjection, type Camera, type V3 } from "./math";
 import { createStudio, LID, PAPER, SKY } from "./studio";
 
 /**
  * Decides what is on screen at every second of the story.
  * The times here match the chapters in components/useStory.ts.
  */
-export type Frame = { time: number; width: number; height: number; drag: number; jumpedAt: number };
+export type Frame = { time: number; width: number; height: number; drag: number; jumpedAt: number; quality: number };
 
 const FOV = 0.34; // studio lens
 const TAU = Math.PI * 2;
@@ -28,7 +28,7 @@ export function createDirector(canvas: HTMLCanvasElement) {
   return (frame: Frame, clock: number) => {
     const { time: t, width, height } = frame;
     if (width < 2 || height < 2) return;
-    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    const ratio = Math.min(window.devicePixelRatio || 1, frame.quality);
     const w = Math.round(width * ratio), h = Math.round(height * ratio);
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     const aspect = width / height;
@@ -61,9 +61,11 @@ export function createDirector(canvas: HTMLCanvasElement) {
       let yaw = facing(pos, wide ? meet.eye : arrive.eye);
       let pose: Pose = stand(clock);
       if (at < 7.35) {
-        const k = clamp((at - 6.45) / 0.9);
-        pos = [0, (1 - k * k) * 4.2, 0];
-        pose = blend(leap(0.8), stand(clock), k * k);
+        // He walks in from behind the camera, then turns to face it
+        const k = clamp((at - 6.45) / 1.1);
+        pos = [0, 0, (1 - span(k, 0, 1)) * 3.2];
+        pose = blend(walk(at * 9), stand(clock), span(k, 0.75, 1));
+        yaw = mix(Math.PI, yaw, span(k, 0.72, 1));
       } else if (at < 12.5) {
         const squash = Math.sin(clamp((at - 7.35) / 0.45) * Math.PI);
         pose = { ...blend(stand(clock), wave(clock, 1), span(at, 7.9, 8.3) * (1 - span(at, 8.9, 9.25))), body: squash * 0.25 };
@@ -178,20 +180,21 @@ export function createDirector(canvas: HTMLCanvasElement) {
         yaw = mix(yaw, facing(place.char, front), span(t, 5, 5.2));
         pose = walk(run * 11);
       }
-      let scale = 1, tip = 0;
+      let scale = 1;
       if (jump > 0) {
-        pos = mix3(front, [spot.middle[0], spot.middle[1] - 0.45, spot.middle[2]], jump);
-        pos[1] += Math.sin(jump * Math.PI) * 1.15;
-        yaw = mix(facing(place.char, front), Math.PI, jump);
-        pose = leap(Math.min(1, jump * 2.2));
-        scale = 1 - span(jump, 0.25, 1) * 0.78;
-        tip = jump * 0.5;
+        // He walks up to the screen, turns his back to us and steps in
+        const into: V3 = [spot.middle[0], spot.middle[1] - 0.45, spot.middle[2]];
+        pos = mix3(front, into, jump);
+        pos[1] = into[1] * Math.pow(span(jump, 0.3, 1), 1.5) + Math.abs(Math.sin(jump * 15)) * 0.05 * (1 - jump);
+        yaw = mix(facing(place.char, front), Math.PI, span(jump, 0, 0.3));
+        pose = walk(jump * 15);
+        scale = 1 - span(jump, 0.3, 1) * 0.78;
       }
       if (t < 0.05) pose = blend(pose, wave(clock, 1), clamp((clock % 7) - 1.5) * (1 - clamp((clock % 7) - 3.6)));
       pos = [pos[0], pos[1] + bounce * 0.6, pos[2]];
       if (jump < 1) {
         studio.shadow(pos[0], pos[2], 1.7, 1.25, 0.5 * clamp(1 - pos[1] / 2));
-        character(mul(move(...pos), rotY(yaw), move(0, scale, 0), rotX(tip), move(0, -scale, 0), size(scale)), pose);
+        character(mul(move(...pos), rotY(yaw), move(0, scale, 0), move(0, -scale, 0), size(scale)), pose);
       }
     } else {
       const near = (x: number) => Math.abs(camera.target[0] - x) < 9.5;
@@ -205,7 +208,10 @@ export function createDirector(canvas: HTMLCanvasElement) {
         studio.shadow(aiX + (wide ? 1.1 : 0.4), -0.35, 3.8, 1.5, 0.2);
         studio.chatPanel(wide ? mul(move(aiX + 1.05, 1.68 + Math.sin(clock) * 0.025, -0.2), rotY(-0.2)) : mul(move(aiX + 0.4, 2.35, -0.5), rotY(-0.06), size(0.96)), age[0]);
       }
-      if (near(modelX)) studio.modelling(modelX + (wide ? 1.0 : 0.6), wide ? 1.35 : 2.05, wide ? -0.1 : -0.4, age[1], clock);
+      if (near(modelX)) studio.modelling(modelX + (wide ? 0.85 : 0.3), wide ? 1.5 : 1.95, -0.2, wide ? 1.05 : 0.9, age[1], clock, (at, wire, grown) => {
+          if (grown > 0) character(mul(at, size(0.5 + 0.5 * grown)), { ...stand(clock), armL: [0, 0.35], armR: [0, -0.35] }, 1, wire);
+          else if (wire > 0) character(at, stand(clock), 0, wire);
+        });
       if (near(printX)) studio.printer(printX + (wide ? 1.05 : 0.5), -0.35, age[2], clock);
       if (near(videoX)) {
         studio.shadow(videoX + (wide ? 1.0 : 0.3), -0.4, 4.2, 1.4, 0.24);

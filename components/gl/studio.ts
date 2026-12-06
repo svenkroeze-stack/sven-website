@@ -50,7 +50,7 @@ export function createStudio(engine: Engine) {
   const well = new Shape().box([-1.52, 0.12, -0.99], [1.52, 0.123, 0.18], hex(0xc2c4ca));
   const keys = new Shape();
   for (let row = 0; row < 5; row++) {
-    const count = row === 4 ? 11 : 14;
+    const count = row === 4 ? 10 : 14;
     for (let i = 0; i < count; i++) {
       const unit = 2.96 / 14;
       let x = -1.48 + i * unit, w = unit;
@@ -146,16 +146,6 @@ export function createStudio(engine: Engine) {
   const cheeseTexture = engine.texture(skinCanvas, false, false);
   const outline: P2[] = [[-0.85, 0], [0.85, 0], [0.85, 1.0], [-0.85, 0.34]];
   const wedge = mesh(slab(new Shape(), outline, -0.45, 0.45, WHITE, ([x, y]) => [(x + 0.9) / 1.8, 1 - y / 1.1]));
-  const wireShape = new Shape();
-  const line = (a: V3, b: V3) => { for (const p of [a, b]) wireShape.vertex(p, [0, 0, 1], [0.5, 0.5], WHITE); };
-  const top = (x: number) => 0.34 + ((x + 0.85) / 1.7) * 0.66;
-  for (const z of [-0.452, 0.452]) {
-    outline.forEach((p, i) => { const q = outline[(i + 1) % 4]; line([p[0], p[1], z], [q[0], q[1], z]); });
-    for (let i = 1; i < 6; i++) { const x = -0.85 + i * 0.2833; line([x, 0, z], [x, top(x), z]); }
-    line([-0.85, 0.17, z], [0.85, 0.5, z]);
-  }
-  for (let i = 0; i <= 6; i++) { const x = -0.85 + i * 0.2833; line([x, top(x), -0.452], [x, top(x), 0.452]); line([x, 0, -0.452], [x, 0, 0.452]); }
-  const wire = mesh(wireShape, true);
   const gridShape = new Shape();
   const grid = (a: V3, b: V3, color: V3) => { for (const p of [a, b]) gridShape.vertex(p, [0, 1, 0], [0.5, 0.5], color); };
   for (let i = -8; i <= 8; i++) {
@@ -165,20 +155,80 @@ export function createStudio(engine: Engine) {
   }
   const floorGrid = mesh(gridShape, true);
 
-  const modelling = (x: number, y: number, z: number, age: number, spin: number) => {
-    engine.draw(floorGrid, null, { model: move(x, 0.006, z), mode: MODE.flat });
-    shadow(x, z, 2.6, 1.7, 0.2, 0.008);
-    const at = mul(move(x, y, z), rotY(-0.55 + Math.sin(spin * 0.5) * 0.35), move(0, -0.5, 0));
-    const solid = span(age, 1.3, 2.4);
-    if (solid > 0) engine.draw(wedge, cheeseTexture, { model: at, mode: MODE.lit, tint: [1, 1, 1, solid], blend: solid < 1 });
-    const orange = hex(0xff8a1f), ink = hex(0x55565e);
-    engine.draw(wire, null, { model: mul(at, move(0, -0.002, 0), size(1.004)), mode: MODE.flat, tint: [...(solid > 0.5 ? orange : ink), 1] as [number, number, number, number], clip: clamp(age / 1.2) * 1.1 });
-    if (solid >= 1) {
-      const centre = mul(move(x + 0.1, y + 0.12, z + 0.85));
-      const arrows: [V3, V3, number][] = [[[1, 0, 0], hex(0xe2515c), 0], [[0, 1, 0], hex(0x4fb34a), 1], [[0, 0, 1], hex(0x3f7fe0), 2]];
+  // The editing window: a dark workspace with a viewport, an outliner, properties and a timeline
+  const [uiCanvas, ui] = canvasOf(1024, 1024);
+  const font = "Inter, ui-sans-serif, system-ui, sans-serif";
+  const text = (value: string, x: number, y: number, size: number, color: string, weight = 500, align: CanvasTextAlign = "left") => { ui.font = `${weight} ${size}px ${font}`; ui.fillStyle = color; ui.textAlign = align; ui.textBaseline = "middle"; ui.fillText(value, x, y); };
+  const round = (x: number, y: number, w: number, h: number, r: number, color: string) => { ui.fillStyle = color; ui.beginPath(); ui.roundRect(x, y, w, h, r); ui.fill(); };
+  {
+    ui.fillStyle = "#232428"; ui.fillRect(0, 0, 1024, 640);
+    ui.fillStyle = "#2e2f34"; ui.fillRect(0, 0, 1024, 38);
+    ["Layout", "Modelling", "Sculpting", "UV Editing", "Texture Paint", "Shading", "Animation"].forEach((name, i) => {
+      const x = 14 + i * 104;
+      if (i === 1) round(x - 6, 6, 98, 27, 6, "#45464d");
+      text(name, x + 43, 20, 13, i === 1 ? "#ffffff" : "#a3a4ac", i === 1 ? 600 : 500, "center");
+    });
+    // viewport
+    const view = ui.createLinearGradient(0, 38, 0, 576);
+    view.addColorStop(0, "#4a4f5a"); view.addColorStop(0.62, "#363a43"); view.addColorStop(1, "#2a2d34");
+    ui.fillStyle = view; ui.fillRect(44, 38, 772, 538);
+    ui.fillStyle = "#2a2b30"; ui.fillRect(44, 38, 772, 24);
+    text("Object Mode", 58, 50, 12, "#d9dae0", 600); text("View", 148, 50, 12, "#a3a4ac"); text("Select", 196, 50, 12, "#a3a4ac"); text("Add", 252, 50, 12, "#a3a4ac"); text("Object", 292, 50, 12, "#a3a4ac");
+    text("User Perspective", 60, 84, 13, "#e8e9ee", 600); text("(1) Collection | Minecraft model", 60, 102, 12, "#a9abb4");
+    // tool strip
+    ui.fillStyle = "#2a2b30"; ui.fillRect(0, 38, 44, 538);
+    for (let i = 0; i < 9; i++) { round(8, 52 + i * 42, 28, 28, 6, i === 1 ? "#4a7bd6" : "#3a3b41"); ui.strokeStyle = "#d9dae0"; ui.lineWidth = 1.6; ui.strokeRect(17, 61 + i * 42, 10, 10); }
+    // navigation gizmo
+    ui.beginPath(); ui.arc(768, 108, 30, 0, 7); ui.fillStyle = "rgba(255,255,255,0.07)"; ui.fill();
+    for (const [dx, dy, c] of [[22, 0, "#e2515c"], [0, -22, "#7bc24a"], [-12, 14, "#4d86e8"]] as [number, number, string][]) { ui.strokeStyle = c; ui.lineWidth = 3; ui.beginPath(); ui.moveTo(768, 108); ui.lineTo(768 + dx, 108 + dy); ui.stroke(); ui.fillStyle = c; ui.beginPath(); ui.arc(768 + dx, 108 + dy, 6, 0, 7); ui.fill(); }
+    // outliner
+    ui.fillStyle = "#2a2b30"; ui.fillRect(816, 38, 208, 538);
+    text("Scene Collection", 830, 56, 13, "#e8e9ee", 600);
+    const rows: [string, number, string][] = [["Collection", 0, "#c9cad2"], ["Sven", 1, "#f4a742"], ["Head", 2, "#8f9099"], ["Body", 2, "#8f9099"], ["Arms", 2, "#8f9099"], ["Legs", 2, "#8f9099"], ["Netherite armor", 1, "#6d7be0"], ["Sword", 1, "#6d7be0"], ["Camera", 1, "#5fb0c9"], ["Sun light", 1, "#e6c653"]];
+    rows.forEach(([name, depth, color], i) => {
+      const y = 86 + i * 25;
+      if (i === 1) round(822, y - 11, 196, 22, 4, "#3c4f78");
+      round(836 + depth * 16, y - 5, 10, 10, 2, color); text(name, 854 + depth * 16, y, 12.5, "#d9dae0");
+    });
+    text("Properties", 830, 356, 13, "#e8e9ee", 600);
+    ["Location", "Rotation", "Scale"].forEach((name, i) => {
+      text(name, 830, 388 + i * 62, 11.5, "#a9abb4", 600);
+      [["X", "#e2515c"], ["Y", "#7bc24a"], ["Z", "#4d86e8"]].forEach(([axis, c], j) => {
+        round(830, 400 + i * 62 + j * 17 - 7, 182, 15, 4, "#3a3b41"); round(830, 400 + i * 62 + j * 17 - 7, 4, 15, 2, c);
+        text(axis, 844, 400 + i * 62 + j * 17, 10.5, "#a9abb4"); text(i === 2 ? "1.000" : i === 1 ? "0°" : "0 m", 1004, 400 + i * 62 + j * 17, 11, "#e8e9ee", 500, "right");
+      });
+    });
+    // timeline
+    ui.fillStyle = "#2a2b30"; ui.fillRect(0, 576, 1024, 64);
+    ui.fillStyle = "#34353b"; ui.fillRect(44, 590, 972, 22);
+    for (let i = 0; i <= 12; i++) { text(String(i * 20), 60 + i * 76, 601, 10.5, "#a3a4ac", 500, "center"); }
+    for (const x of [60, 212, 364, 516, 744]) { ui.fillStyle = "#f4a742"; ui.save(); ui.translate(x, 626); ui.rotate(0.785); ui.fillRect(-5, -5, 10, 10); ui.restore(); }
+    ui.fillStyle = "#4a7bd6"; ui.fillRect(398, 586, 2, 54); round(390, 580, 18, 14, 3, "#4a7bd6");
+    text("Playback", 12, 601, 11.5, "#a3a4ac", 600);
+  }
+  const uiTexture = engine.texture(uiCanvas, false, false);
+  const uiPlane = mesh(new Shape().quad([[-1.6, -1, 0], [1.6, -1, 0], [1.6, 1, 0], [-1.6, 1, 0]], WHITE, [[0, 0.625], [1, 0.625], [1, 0], [0, 0]]));
+  const uiFrame = mesh(slab(new Shape(), rounded(-1.66, -1.06, 1.66, 1.06, 0.09), -0.09, -0.004, hex(0x15161a)));
+
+  /** `model` draws the character wherever the window asks for him. */
+  const modelling = (x: number, y: number, z: number, scale: number, age: number, spin: number, model: (at: Mat4, wire: number, grown: number) => void) => {
+    const frame = mul(move(x, y, z), size(scale));
+    shadow(x, z, 3.8 * scale, 1.5 * scale, 0.22, 0.008);
+    engine.draw(uiFrame, null, { model: frame, mode: MODE.metal });
+    engine.draw(uiPlane, uiTexture, { model: frame, mode: MODE.flat });
+    // The floor is a real grid in front of the window, so the model stands on it
+    const stage = mul(frame, move(-0.27, -0.62, 0.55));
+    block(mul(stage, move(0, -0.004, 0.0)), [1.46, 0.006, 1.46], hex(0x2f3239), MODE.flat);
+    engine.draw(floorGrid, null, { model: mul(stage, size(0.26)), mode: MODE.flat });
+    const grown = span(age, 1.0, 2.2);
+    const wire = clamp(age / 1.0) * (grown > 0.98 ? 0.5 + Math.sin(spin * 2.5) * 0.12 : 1);
+    model(mul(stage, move(0, 0.004, -0.05), rotY(-0.6 + Math.sin(spin * 0.5) * 0.4), size(0.7)), wire, grown);
+    if (grown >= 1) {
+      const centre = mul(stage, move(0.48, 0.55, 0.15));
+      const arrows: [V3, V3][] = [[[1, 0, 0], hex(0xe2515c)], [[0, 1, 0], hex(0x7bc24a)], [[0, 0, 1], hex(0x4d86e8)]];
       for (const [d, color] of arrows) {
-        block(mul(centre, move(d[0] * 0.3, d[1] * 0.3, d[2] * 0.3)), [0.025 + d[0] * 0.58, 0.025 + d[1] * 0.58, 0.025 + d[2] * 0.58], color, MODE.flat);
-        block(mul(centre, move(d[0] * 0.65, d[1] * 0.65, d[2] * 0.65), rotY(0.78), rotZ(0.78)), [0.1, 0.1, 0.1], color, MODE.flat);
+        block(mul(centre, move(d[0] * 0.15, d[1] * 0.15, d[2] * 0.15)), [0.014 + d[0] * 0.3, 0.014 + d[1] * 0.3, 0.014 + d[2] * 0.3], color, MODE.flat);
+        block(mul(centre, move(d[0] * 0.33, d[1] * 0.33, d[2] * 0.33), rotY(0.78), rotZ(0.78)), [0.05, 0.05, 0.05], color, MODE.flat);
       }
     }
   };
@@ -203,10 +253,14 @@ export function createStudio(engine: Engine) {
     block(move(head, level + 0.2, z + 0.22), [0.28, 0.24, 0.02], frame, MODE.metal);
     block(move(head, level - 0.075, z + 0.1), [0.07, 0.11, 0.07], hex(0xc89b4a), MODE.metal);
     if (done < 1) block(move(head, level - 0.15, z + 0.1), [0.035, 0.035, 0.035], hex(0xffd75e), MODE.flat);
-    block(move(x - 0.85, 2.96, z - 0.52), [0.09, 0.4, 0.09], frame, MODE.metal);
-    block(move(x - 0.85, 3.12, z - 0.49), [0.12, 0.12, 0.2], dark);
-    for (let i = 0; i < 4; i++) block(mul(move(x - 0.85, 3.12, z - 0.43), rotZ((i / 4) * Math.PI + (done < 1 ? t : 0))), [0.36, 0.05, 0.04], hex(0xe0ac2e));
-    for (let i = 0; i < 12; i++) block(mul(move(x - 0.85, 3.12, z - 0.45), rotZ((i / 12) * Math.PI * 2 + (done < 1 ? t : 0)), move(0, 0.2, 0)), [0.13, 0.12, 0.22], hex(0xf6c445));
+    // The AMS: a rail on top that holds four spools in different colours
+    block(move(x, 2.865, z - 0.45), [2.2, 0.1, 0.3], dark);
+    [0xf6c445, 0xff7a1a, 0xf1f1f3, 0x2d9cdb].forEach((color, i) => {
+      const sx = x - 0.78 + i * 0.52, cy = 3.14;
+      for (const turn of [0, 0.7854]) block(mul(move(sx, cy, z - 0.45), rotX(turn)), [0.17, 0.54, 0.54], hex(color));
+      block(move(sx, cy, z - 0.45), [0.3, 0.14, 0.14], dark);
+    });
+    block(move(x + 0.7, 2.99, z - 0.1), [0.025, 0.025, 0.7], hex(0x2a2b30), MODE.flat);
   };
 
   // ---------- YouTube ----------

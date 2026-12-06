@@ -33,6 +33,21 @@ export function useStory(enabled: boolean) {
   const stopAt = useRef<number | null>(null);
   const rewind = useRef<Rewind | null>(null);
   const visible = useRef(true);
+  const rate = useRef(1);
+  const [speed, setSpeedState] = useState(1);
+  /** Playback speed, 0.25× to 3×. It is remembered in this browser. */
+  const setSpeed = useCallback((value: number) => {
+    const next = Math.round(clamp(value, 0.25, 3) * 20) / 20;
+    rate.current = next;
+    setSpeedState(next);
+    try { localStorage.setItem("sven-speed", String(next)); } catch { /* private window */ }
+  }, []);
+  useEffect(() => {
+    try {
+      const saved = Number(localStorage.getItem("sven-speed"));
+      if (saved >= 0.25 && saved <= 3) { rate.current = saved; setSpeedState(saved); }
+    } catch { /* private window */ }
+  }, []);
 
   const set = useCallback((t: number) => { now.current = t; setTime(t); }, []);
   const play = useCallback((on: boolean) => { run.current = on; setPlaying(on); }, []);
@@ -89,7 +104,7 @@ export function useStory(enabled: boolean) {
     let frame = 0, last = performance.now();
     const tick = (stamp: number) => {
       frame = requestAnimationFrame(tick);
-      const delta = clamp((stamp - last) / 1000, 0, 0.1);
+      const delta = clamp((stamp - last) / 1000, 0, 0.1) * rate.current;
       last = stamp;
       const back = rewind.current;
       if (back) {
@@ -108,14 +123,12 @@ export function useStory(enabled: boolean) {
     const atTop = () => window.scrollY <= 2;
     const onScroll = () => { visible.current = window.scrollY < window.innerHeight * 0.7; };
 
-    // One scroll gesture (including trackpad momentum) moves exactly one step.
-    let lastWheel = 0, owned = false;
+    // The wheel changes the speed. The page only scrolls on once the story has ended.
     const onWheel = (e: WheelEvent) => {
-      if (e.ctrlKey || Math.abs(e.deltaY) < Math.abs(e.deltaX)) return;
-      const fresh = e.timeStamp - lastWheel > 220;
-      lastWheel = e.timeStamp;
-      if (fresh) owned = atTop() && step(e.deltaY > 0 ? 1 : -1, Math.abs(e.deltaY) > 1);
-      if (owned) e.preventDefault();
+      if (e.ctrlKey || Math.abs(e.deltaY) < Math.abs(e.deltaX) || !atTop()) return;
+      if (now.current >= END - 0.05 && e.deltaY > 0) return;
+      e.preventDefault();
+      setSpeed(rate.current + clamp(e.deltaY, -120, 120) / 480);
     };
 
     let x = 0, y = 0, swipe: "none" | "ours" | "page" = "none";
@@ -165,7 +178,7 @@ export function useStory(enabled: boolean) {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("go-world", toWorld);
     };
-  }, [enabled, goTo, play, set, step]);
+  }, [enabled, goTo, play, set, setSpeed, step]);
 
-  return { time, playing, toggle, goTo };
+  return { time, playing, toggle, goTo, speed, setSpeed };
 }
