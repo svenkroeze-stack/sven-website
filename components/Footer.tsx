@@ -8,8 +8,8 @@ export function Footer() {
       <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-6 px-5 py-10">
         <p className="flex items-center gap-2 font-bold"><Cheese className="size-7" />{site.name}</p>
         <p className="flex items-center gap-3 text-sm">
-          <span className="text-soft">Discord</span>
-          <span className="font-semibold">{discord}</span>
+          <span className="font-medium text-soft">Discord</span>
+          <span className="text-lg font-bold">{discord}</span>
           <CopyButton text={discord} />
         </p>
         <a className="link text-sm font-medium" href="#motion-stage">Back to top</a>
