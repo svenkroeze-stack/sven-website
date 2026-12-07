@@ -5,6 +5,8 @@
   --color-soft: #6e6e73;
   --color-mist: #f5f5f7;
   --color-line: #dedee3;
+  --color-cheese: #f6c445;
+  --color-cheese-deep: #d99a1e;
 }
 
 html { scroll-behavior: smooth; overscroll-behavior-y: none; }

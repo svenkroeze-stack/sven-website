@@ -41,6 +41,22 @@ export const about = {
   text: "If something looks interesting, I want to try it myself and see where it goes. Some ideas work. The others teach me what to do next time.",
 };
 
+/**
+ * Featured work for the card carousel. Put images in public/images and add one entry per image, for example:
+ * { image: "/images/creeper-render.png", alt: "Render of my creeper model", title: "Creeper model", description: "Made in Blender", badge: "Model" }
+ * The section stays hidden until there is at least one.
+ */
+export const showcase: { image: string; alt: string; title: string; description?: string; badge?: string }[] = [];
+
+/**
+ * Folders that group the rest of your work. Each folder shows its first three items.
+ * { id: "1", image: "/images/skin-pack.png", title: "Skin pack" }
+ */
+export const archive: { title: string; projects: { id: string; image: string; title: string; href?: string }[] }[] = [
+  { title: "Minecraft models", projects: [] },
+  { title: "3D prints", projects: [] },
+];
+
 /** Add real projects here. The section appears as soon as there is at least one. */
 export const projects: { title: string; text: string; image: string; alt: string; href?: string }[] = [];
 
